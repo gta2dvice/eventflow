@@ -6,17 +6,17 @@ export function createEmailService({ host, port, user, password, from }) {
 
   return {
     enabled,
-    async sendConfirmation({ to, participantName, eventName, registrationId }) {
+    async sendConfirmation({ to, participantName, eventName, registrationId, ticketName }) {
       if (!enabled) throw new ApiError(503, 'Confirmation email is unavailable until SMTP is configured.');
       transport ??= import('nodemailer').then(({ default: nodemailer }) => nodemailer.createTransport({
         host, port, secure: port === 465, requireTLS: port !== 465,
         ...(user && { auth: { user, pass: password } }),
-        connectionTimeout: 10000,
+        connectionTimeout: 8000, greetingTimeout: 5000, socketTimeout: 10000,
       }));
       return (await transport).sendMail({
-        from, to,
+        from, to: { address: to, name: '' },
         subject: 'Event registration confirmed',
-        text: `Hello ${participantName || 'there'},\n\nYour registration for ${eventName} is confirmed.\nRegistration ID: ${registrationId}\n\nEventFlow`,
+        text: `Hello ${participantName || 'there'},\n\nYour registration for ${eventName} is confirmed.\nRegistration ID: ${registrationId}\n${ticketName ? `Ticket: ${ticketName}\n` : ''}\nEventFlow`,
       });
     },
   };

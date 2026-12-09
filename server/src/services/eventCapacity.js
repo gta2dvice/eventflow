@@ -1,18 +1,20 @@
 import { Registration } from '../models/Registration.js';
 import { TicketCategory } from '../models/TicketCategory.js';
 
-export async function loadInventory(events) {
+export async function loadInventory(events, session) {
   if (!events.length) return new Map();
   const eventIds = events.map((event) => event._id);
   const inventory = new Map(events.map((event) => [String(event._id), { registered: 0, tickets: [] }]));
-  const [tickets, counts] = await Promise.all([
-    TicketCategory.find({ event: { $in: eventIds } })
-      .select('event name description capacity registrationCount active').sort({ createdAt: 1, _id: 1 }).lean(),
-    Registration.aggregate([
-      { $match: { event: { $in: eventIds } } },
-      { $group: { _id: { event: '$event', ticket: '$ticketCategory' }, count: { $sum: 1 } } },
-    ]),
+  const ticketsQuery = TicketCategory.find({ event: { $in: eventIds } })
+    .select('event name description capacity registrationCount active').sort({ createdAt: 1, _id: 1 }).lean();
+  const countsQuery = Registration.aggregate([
+    { $match: { event: { $in: eventIds } } },
+    { $group: { _id: { event: '$event', ticket: '$ticketCategory' }, count: { $sum: 1 } } },
   ]);
+  // MongoDB transactions require sequential operations on a shared session.
+  const [tickets, counts] = session
+    ? [await ticketsQuery.session(session), await countsQuery.session(session)]
+    : await Promise.all([ticketsQuery, countsQuery]);
   const countsByTicket = new Map();
   for (const { _id, count } of counts) {
     const entry = inventory.get(String(_id.event));

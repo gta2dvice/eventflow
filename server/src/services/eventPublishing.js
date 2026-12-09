@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { sectionDefinitions } from '../../../shared/landingPage.mjs';
 import { eventInput } from '../utils/eventValidation.js';
 import { landingInput } from '../utils/landingValidation.js';
@@ -68,6 +69,10 @@ function publicFields(fields = [], includeMapping = false) {
   }));
 }
 
+export function registrationFormToken(fields) {
+  return createHash('sha256').update(JSON.stringify(publicFields(fields, true))).digest('hex');
+}
+
 export function publicEventView(event, capacity, state) {
   return {
     event: {
@@ -78,6 +83,7 @@ export function publicEventView(event, capacity, state) {
     },
     configuration: publicLanding(event),
     fields: publicFields(event.registrationFields),
+    formToken: registrationFormToken(event.registrationFields),
     tickets: capacity.tickets.filter(({ active }) => active).map(({ id, name, description, available }) => ({
       id, name, description, remaining: available,
     })),

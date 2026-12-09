@@ -71,6 +71,7 @@ export const publishingController = {
       .select('slug name description category mode venue startsAt endsAt timeZone banner.url logo.url landingPage registrationFields maxCapacity registrationCount registrationStartsAt registrationEndsAt registrationStatus publishingStatus').lean();
     if (!event) throw new ApiError(404, 'Event not found.');
     const capacity = await eventCapacity(event);
-    return send(res, publicEventView(event, capacity, registrationState(event, capacity)));
+    const state = event.registrationFields?.length ? registrationState(event, capacity) : 'closed';
+    return send(res, publicEventView(event, capacity, state));
   },
 };

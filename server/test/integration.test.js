@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import test from 'node:test';
 import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
@@ -207,6 +207,42 @@ test('organization lifecycle, cookie revocation, validation and tenant-scoped da
   assert.equal((await request('/dashboard', { cookie: firstCookie })).payload.data.totals.activeEvents, 1);
   assert.equal((await manage(`${ticketPath}/${generalId}`, 'PATCH', { active: true })).status, 200);
   assert.equal((await publish('publish')).status, 200);
+
+  const topology = await mongoose.connection.db.admin().command({ hello: 1 });
+  await t.test('public registration reserves the final seat exactly once and returns the same receipt on retry', {
+    skip: !(topology.setName || topology.msg === 'isdbgrid') && 'MongoDB transactions require a replica set or sharded cluster.',
+  }, async () => {
+    const endpoint = publicPath + '/registrations';
+    const makeBody = () => ({ ticketId: generalId, formToken: publicEvent.payload.data.formToken,
+      requestKey: randomUUID(), responses: { email: 'Attendee@example.test', diet: 'Vegetarian' } });
+    const submit = (body, csrf = true) => request(endpoint, { method: 'POST', body, csrf });
+    const firstEntry = makeBody();
+    assert.equal((await submit(firstEntry, false)).status, 403);
+    assert.equal((await submit(firstEntry)).status, 409);
+    assert.equal((await publish('open-registration')).status, 200);
+    assert.equal((await submit({ ...firstEntry, formToken: '0'.repeat(64) })).status, 409);
+    assert.equal((await submit({ ...firstEntry, responses: { email: 'invalid' } })).status, 400);
+    const secondEntry = makeBody();
+    const outcomes = await Promise.all([submit(firstEntry), submit(secondEntry)]);
+    assert.deepEqual(outcomes.map(({ status }) => status).sort(), [201, 409]);
+    const successIndex = outcomes.findIndex(({ status }) => status === 201);
+    const receipt = outcomes[successIndex].payload.data;
+    const winner = [firstEntry, secondEntry][successIndex];
+    const retry = await submit(winner);
+    assert.equal(retry.status, 200);
+    assert.equal(retry.payload.data.registrationId, receipt.registrationId);
+    assert.equal(receipt.confirmationStatus, 'unavailable');
+    assert.equal(receipt.participantEmail, undefined);
+    assert.equal((await submit({ ...winner, responses: { email: 'changed@example.test' } })).status, 409);
+    const entry = await Registration.findOne({ registrationId: receipt.registrationId });
+    assert.equal(entry.participantEmail, 'attendee@example.test');
+    assert.equal(entry.responses.get('diet'), 'Vegetarian');
+    assert.equal(entry.fieldSnapshot[0].label, 'Dietary preference');
+    assert.equal(await Registration.countDocuments({ event: created.payload.data.id }), 3);
+    assert.equal((await Event.findById(created.payload.data.id)).registrationCount, 3);
+    assert.equal((await TicketCategory.findById(generalId)).registrationCount, 3);
+    assert.equal((await request(publicPath)).payload.data.registration.state, 'sold-out');
+  });
 
   const cancelled = await request(eventPath + '/cancel', { method: 'POST', cookie: firstCookie });
   assert.equal(cancelled.payload.data.publishingStatus, 'cancelled');

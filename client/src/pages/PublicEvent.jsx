@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Ticket } from 'lucide-react';
 import { useParams } from 'react-router-dom';
+import { registrationFormLimits, validateRegistrationAnswers } from '../../../shared/registrationForm.mjs';
 import { LandingPage } from '../components/landing/LandingPage.jsx';
 import { RegistrationFields } from '../components/RegistrationFields.jsx';
 import { Brand, Button, Field, Loading, Notice } from '../components/ui.jsx';
 import { useApiResource } from '../hooks/useApiResource.js';
+import { api, getError } from '../services/api.js';
 import { formatDateTime, formatNumber } from '../utils/format.js';
 
 function useRegistrationState(registration) {
@@ -23,10 +25,22 @@ function useRegistrationState(registration) {
   return registration.remaining === 0 ? 'sold-out' : 'open';
 }
 
-function RegistrationSection({ fields, tickets, registration }) {
+const confirmationMessages = {
+  sent: 'The confirmation email was sent.',
+  failed: 'The confirmation email could not be sent. Keep your registration ID.',
+  unavailable: 'Email confirmation is unavailable for this event. Keep your registration ID.',
+  pending: 'Email confirmation is pending. Keep your registration ID.',
+  'not-requested': 'Keep your registration ID for your records.',
+};
+
+function RegistrationSection({ fields, tickets, registration, formToken, slug, onRefresh }) {
   const state = useRegistrationState(registration);
   const [ticketId, setTicketId] = useState('');
   const [feedback, setFeedback] = useState(null);
+  const [receipt, setReceipt] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const requestKey = useRef(null);
+  const inFlight = useRef(false);
   const selected = tickets.find((ticket) => ticket.id === ticketId && ticket.remaining > 0);
   const status = {
     open: `${formatNumber(registration.remaining)} free seats remaining`,
@@ -35,53 +49,82 @@ function RegistrationSection({ fields, tickets, registration }) {
     'sold-out': 'This event is sold out.',
   };
 
-  function checkAnswers(event) {
+  async function save(payload) {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setBusy(true);
+    setFeedback(null);
+    try {
+      const result = await api.post(`/public/events/${encodeURIComponent(slug)}/registrations`, payload);
+      setReceipt(result);
+    } catch (error) {
+      const failure = getError(error);
+      const status = error.response?.status;
+      setFeedback({ ...failure, refresh: status === 409 || status === 404,
+        retryPayload: !status || status >= 500 ? payload : null });
+    } finally {
+      setBusy(false);
+      inFlight.current = false;
+    }
+  }
+
+  function submitRegistration(event) {
     event.preventDefault();
-    if (state !== 'open') return;
+    if (state !== 'open' || inFlight.current || feedback?.retryPayload) return;
     if (!selected) {
-      setFeedback({ error: true, message: 'Choose a ticket category with remaining seats.' });
+      setFeedback({ message: 'Choose a ticket category with remaining seats.' });
       return;
     }
-    const answers = new FormData(event.currentTarget);
-    for (const field of fields) {
-      const values = answers.getAll(field.fieldId).map((value) => value.trim()).filter(Boolean);
-      if (field.required && !values.length) {
-        setFeedback({ error: true, message: `Answer the required question “${field.label}”.` });
-        return;
-      }
-      if (field.type === 'phone' && values[0]) {
-        const digits = values[0].replace(/\D/g, '').length;
-        if (!/^\+?[\d(). -]+$/.test(values[0]) || digits < 7 || digits > 15) {
-          setFeedback({ error: true, message: `Enter a valid phone number for “${field.label}”.` });
-          return;
-        }
-      }
+    const form = new FormData(event.currentTarget);
+    const responses = Object.fromEntries(fields.map(({ fieldId, type }) => [
+      fieldId, type === 'checkbox' ? form.getAll(fieldId) : form.get(fieldId) ?? '',
+    ]));
+    const { errors } = validateRegistrationAnswers(fields, responses);
+    if (Object.keys(errors).length) {
+      setFeedback({ message: 'Check your registration answers.', fields: errors });
+      return;
     }
-    setFeedback({ message: 'Your answers passed validation. Online registration submissions are currently unavailable.' });
+    requestKey.current ??= globalThis.crypto.randomUUID();
+    const payload = { ticketId, formToken, requestKey: requestKey.current, responses };
+    if (new TextEncoder().encode(JSON.stringify(payload)).length > registrationFormLimits.bytes) {
+      setFeedback({ message: 'Your answers are too large. Shorten your responses and try again.' });
+      return;
+    }
+    void save(payload);
   }
 
   return <section id="registration" className="lp-section lp-registration" aria-labelledby="registration-heading">
     <h2 id="registration-heading">Registration</h2>
-    <p className="lp-copy" role="status">{status[state]}</p>
-    {tickets.length > 0 && <ul className="lp-items lp-items-sponsors list-none" aria-label="Free ticket categories">
-      {tickets.map((ticket) => <li className="lp-item" key={ticket.id}><h3>{ticket.name}</h3>
-        {ticket.description && <p className="lp-copy">{ticket.description}</p>}
-        <p className="lp-copy">{ticket.remaining ? `${formatNumber(ticket.remaining)} seats remaining` : 'Sold out'}</p>
-      </li>)}
-    </ul>}
-    {fields.length > 0 && <form className="lp-registration-form form-stack" onSubmit={checkAnswers} onChange={() => { if (feedback) setFeedback(null); }}>
-      <fieldset className="form-stack" disabled={state !== 'open'}>
-        <Field label="Ticket category" as="select" required value={ticketId} onChange={(event) => setTicketId(event.target.value)}>
-          <option value="">Choose a free ticket</option>
-          {tickets.map((ticket) => <option key={ticket.id} value={ticket.id} disabled={!ticket.remaining}>{ticket.name}{ticket.remaining ? '' : ' (sold out)'}</option>)}
-        </Field>
-        <RegistrationFields fields={fields} />
-      </fieldset>
-      {state === 'open' && <><p className="field-hint">You can check your answers here. Online submissions are currently unavailable.</p>
-        <div><Button type="submit"><Ticket size={17} /> Check answers</Button></div>
-        {feedback && <Notice error={feedback.error}>{feedback.message}</Notice>}
-      </>}
-    </form>}
+    {receipt ? <Notice>
+      <strong>Registration confirmed</strong>
+      <p>{receipt.eventName} · {receipt.ticketName}</p>
+      <p>Registration ID <strong>{receipt.registrationId}</strong></p>
+      <p>{confirmationMessages[receipt.confirmationStatus]}</p>
+    </Notice> : <>
+      <p className="lp-copy" role="status">{status[state]}</p>
+      {tickets.length > 0 && <ul className="lp-items lp-items-sponsors list-none" aria-label="Free ticket categories">
+        {tickets.map((ticket) => <li className="lp-item" key={ticket.id}><h3>{ticket.name}</h3>
+          {ticket.description && <p className="lp-copy">{ticket.description}</p>}
+          <p className="lp-copy">{ticket.remaining ? `${formatNumber(ticket.remaining)} seats remaining` : 'Sold out'}</p>
+        </li>)}
+      </ul>}
+      {fields.length > 0 && <form className="lp-registration-form form-stack" onSubmit={submitRegistration}
+        onChange={() => { if (feedback && !feedback.retryPayload) setFeedback(null); }}>
+        <fieldset className="form-stack" disabled={state !== 'open' || busy || Boolean(feedback?.retryPayload)}>
+          <Field label="Ticket category" as="select" required value={ticketId} onChange={(event) => setTicketId(event.target.value)}>
+            <option value="">Choose a free ticket</option>
+            {tickets.map((ticket) => <option key={ticket.id} value={ticket.id} disabled={!ticket.remaining}>{ticket.name}{ticket.remaining ? '' : ' (sold out)'}</option>)}
+          </Field>
+          <RegistrationFields fields={fields} />
+        </fieldset>
+        {state === 'open' && !feedback?.retryPayload && <div><Button type="submit" loading={busy}><Ticket size={17} /> Register for event</Button></div>}
+        {feedback && <Notice error>{feedback.message}
+          {fields.filter(({ fieldId }) => feedback.fields?.[fieldId]).map(({ fieldId, label }) => <p key={fieldId}>{label}. {feedback.fields[fieldId]}</p>)}
+        </Notice>}
+        {feedback?.retryPayload && <div><Button variant="secondary" disabled={busy} onClick={() => save(feedback.retryPayload)}>Retry same registration</Button></div>}
+        {feedback?.refresh && <div><Button variant="secondary" onClick={onRefresh}>Reload event details</Button></div>}
+      </form>}
+    </>}
   </section>;
 }
 
@@ -94,7 +137,7 @@ function LoadPublicEvent({ slug }) {
   return <main id="main" className="public-event-shell">
     <div className="mb-4"><Brand /></div>
     <LandingPage event={data.event} configuration={data.configuration} registrationLink={{ href: '#registration', label: 'View registration' }}>
-      <RegistrationSection fields={data.fields} tickets={data.tickets} registration={data.registration} />
+      <RegistrationSection fields={data.fields} tickets={data.tickets} registration={data.registration} formToken={data.formToken} slug={slug} onRefresh={retry} />
     </LandingPage>
   </main>;
 }

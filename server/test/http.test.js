@@ -62,6 +62,9 @@ test('HTTP middleware handles security headers, validation and unavailable servi
     if (method !== 'GET') assert.equal((await request(app, `${phaseThree}/${route}`, { method })).status, 403);
   }
   assert.equal((await request(app, '/public/events/invalid_slug')).status, 404);
+  const registration = '/public/events/example-workshop/registrations';
+  assert.equal((await request(app, registration, { method: 'POST' })).status, 403);
+  assert.equal((await request(app, registration, { method: 'POST', headers: protectedHeaders, body: '{}' })).status, 400);
   assert.equal((await request(app, '/auth/signup', { method: 'POST' })).status, 403);
 
   const invalid = await request(app, '/auth/signup', { method: 'POST', headers: protectedHeaders, body: '{}' });

@@ -7,6 +7,7 @@ import { landingPageController } from '../controllers/landingPage.js';
 import { organizationController } from '../controllers/organization.js';
 import { registrationFormController } from '../controllers/registrationForm.js';
 import { publishingController } from '../controllers/publishing.js';
+import { participantRegistrationController } from '../controllers/participantRegistration.js';
 import { ticketsController } from '../controllers/tickets.js';
 import { requireOrganization } from '../middleware/auth.js';
 import { eventImageUpload, landingPageUpload, logoUpload } from '../middleware/upload.js';
@@ -33,6 +34,7 @@ export function apiRoutes(services) {
   });
   router.get('/capabilities', (_req, res) => send(res, { logoUpload: services.media.enabled }));
   router.get('/public/events/:slug', publishingController.publicEvent);
+  router.post('/public/events/:slug/registrations', limit(30, 'Too many registration attempts. Try again in 15 minutes.'), participantRegistrationController(services));
   router.post('/auth/signup', limit(10, 'Too many sign-up attempts. Try again in 15 minutes.'), logoUpload, organization.signUp);
   router.post('/auth/login', limit(35, 'Too many sign-in attempts. Try again in 15 minutes.'), organization.login);
   router.post('/auth/logout', organization.logout);

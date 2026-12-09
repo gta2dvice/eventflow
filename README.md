@@ -31,11 +31,11 @@ Open http://localhost:5173. The Vite development server proxies requests under `
 | Server | `PORT` | API port, defaults to 5000 |
 | Server | `NODE_ENV`, `TRUST_PROXY`, `COOKIE_SAME_SITE` | Deployment configuration. Local defaults are development, 0 and lax |
 | Server | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Optional as a group. Set all three to enable organization logo uploads |
-| Server | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM` | SMTP configuration for the future participant confirmation flow. Port defaults to 587. Set both user and password if the relay requires authentication |
+| Server | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM` | Optional SMTP configuration for participant confirmations. Port defaults to 587. Set both user and password if the relay requires authentication |
 | Client | `VITE_API_URL` | Defaults to `/api`. An absolute API base URL can be used for a separately hosted API |
 | Client | `DEV_API_TARGET` | Optional Vite proxy target. Set this if the API port is changed |
 
-Without Cloudinary configuration, account creation and profile editing work without an upload. Settings supports changing organization name, phone, description and logo. Email is the fixed sign-in identifier in this phase. The optional media and SMTP services report availability at startup. SMTP delivery is wired as a service for the participant registration phase.
+Without Cloudinary configuration, account creation and profile editing work without an upload. Settings supports changing organization name, phone, description and logo. Email is the fixed sign-in identifier. The optional media and SMTP services report availability at startup.
 
 ### Diagnose the MongoDB connection
 
@@ -107,7 +107,13 @@ Set the event-wide limit and schedule in **Registration settings**. The registra
 
 Open **My Events → Publishing**. The checklist requires valid event details, a saved landing page, at least one saved form question, an active ticket category, and valid registration settings. Images are optional. Publish and copy the stable link at `/event/:slug`. Unpublishing or cancelling removes public access. Republishing an unpublished event reuses its slug and starts with registrations closed.
 
-The public page renders the saved layout and registration fields without sign-in. Visitors can select an available free ticket and check their answers. The page displays closed, scheduled, and sold-out states. Participant submission, seat reservation and confirmation emails are Phase 4 work.
+The public page renders the saved layout and registration fields without sign-in. The page displays closed, scheduled, and sold-out states.
+
+### Participant registration
+
+Visitors choose one available free ticket, answer the organizer's questions, and select **Register for event**. A confirmed registration displays a unique registration ID. To enable email confirmations, add an **Email** question, set **Use answer as → Participant email**, and configure SMTP. Make the question required if every attendee should receive an email. EventFlow attempts the email after saving the registration. Visitors can keep their registration ID when the event does not collect email or SMTP is unavailable or fails. Delivery is attempted once per saved registration.
+
+Participant submissions require **MongoDB Atlas or a replica set** with transaction support. Standalone MongoDB still supports organizer setup and public previews. The server validates the current form and selected ticket, reconciles counts with saved registrations, then reserves one seat against both the event and ticket limits and inserts the answers and field snapshot in a single transaction. The same request key and payload return the saved registration ID without using another seat. If a network error interrupts the response, use **Retry same registration** on the public page to recover the receipt.
 
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
@@ -116,6 +122,7 @@ The public page renders the saved layout and registration fields without sign-in
 | PATCH | `/api/events/:eventId/registration-settings` | Set `maxCapacity`, `registrationStartsAt`, and `registrationEndsAt` |
 | GET, PATCH | `/api/events/:eventId/publishing` | Read checklist and status or apply `publish`, `unpublish`, `open-registration`, or `close-registration` through the `action` property |
 | GET | `/api/public/events/:slug` | Read the published event's public content, questions and ticket availability |
+| POST | `/api/public/events/:slug/registrations` | Validate and save one registration using `ticketId`, `formToken`, `requestKey` and `responses`. Returns a receipt with HTTP 201, or HTTP 200 for an exact retry |
 
 The public response includes explicit fields for the published landing page and ticket availability. Add public contact information in the landing page's Contact section. The account profile, private meeting link, Cloudinary asset IDs and form revisions stay private.
 
@@ -134,7 +141,7 @@ erDiagram
 - **Session** has a unique JWT ID and an expiry indexed for automatic cleanup.
 - **Event** has a unique readable slug and indexed ownership and date fields. It contains organizer and contact data, ordered landing-page sections, stable registration-field definitions, publishing state, registration window and a capacity counter.
 - **Ticket category** belongs to an event and has a case-insensitive unique name per event, a capacity, a counter and an active flag.
-- **Registration** references its event and ticket category. It stores a unique registration ID, optional participant contact fields, keyed answers, a field snapshot and its registration timestamp.
+- **Registration** references its event and ticket category. It stores a unique registration ID, optional participant contact fields, keyed answers, a field snapshot, confirmation status and its registration timestamp. The request key is unique per event and lets the server recognize retries.
 
 MongoDB accommodates varying registration responses and configurable landing pages. Express and Mongoose provide modular HTTP routing, validation and indexing. React, Vite and Tailwind keep the client build small and support responsive UI components.
 
@@ -142,7 +149,7 @@ MongoDB accommodates varying registration responses and configurable landing pag
 
 Resolve organization event operations with a filter containing both the event ID and `req.organization._id`. Resolve registration and ticket operations through an owned event, and scope child queries by that event ID. Public event routes should resolve only published slugs and return explicit projections. Never accept ownership from request bodies.
 
-When registration is implemented, reconcile existing event and ticket counters against registration documents before enabling submissions. In a MongoDB replica-set transaction, reserve both counters with conditional updates that enforce publication, the enabled registration window, ticket activity and both limits. Increment the event and ticket version keys (`__v`) in the same transaction so organizer edits detect competing writes. Insert the registration before committing, handle write conflicts and retries, and send confirmations after commit. The current dashboard counts registration documents through the tenant's events.
+Registration increments both event and ticket version keys (`__v`) in the seat reservation transaction so organizer edits detect competing writes. Preserve these capacity and concurrency rules in future registration-management workflows. The dashboard counts registration documents through the tenant's events.
 
 ## Tests
 
@@ -150,7 +157,7 @@ When registration is implemented, reconcile existing event and ticket counters a
 npm test
 ```
 
-The suite checks request protection, configuration, validation, ticket and event limits, window boundaries, readiness, publication visibility and the public response. The MongoDB integration test also exercises live ticket changes, registration counts, publishing and the dashboard. It is skipped without `TEST_MONGODB_URI`. Set that variable to a development MongoDB instance or Atlas test cluster to run it. The test creates and drops a randomly named test database. Use a database user permitted to perform those operations.
+The suite covers request protection, ticket and event limits, publishing, form validation, registration retries, and confirmation handling. The MongoDB integration test exercises live ticket changes, publication, the dashboard, and concurrent attempts to reserve the final seat. It is skipped without `TEST_MONGODB_URI`. Use a development replica set or Atlas test cluster to exercise the transaction. The test creates and drops a randomly named test database. Use a database user permitted to perform those operations. SMTP delivery through a live relay requires a separate check with your configured sender and a test recipient.
 
 ## Scope and assumptions
 
@@ -160,6 +167,7 @@ The suite checks request protection, configuration, validation, ticket and event
 - The landing page builder supports an editable hero, seven section types, appearance controls, live preview and per-event saves.
 - The registration form builder supports nine field types, required questions, ordered choices, participant-detail mapping and an interactive preview.
 - Phase 3 includes free ticket inventory, event-wide limits and registration windows, publishing, and the public event page with dynamic form validation.
-- Pending modules include participant submissions, participant management, CSV export, and platform administration.
+- Phase 4 includes participant submissions, transactional seat reservation, registration receipts and optional SMTP confirmations.
+- Pending modules include participant management, CSV export, and platform administration.
 - No demo credentials are bundled. Create an organization after configuring MongoDB.
 - A local development deployment uses one API process and a local Vite proxy. Logo upload and SMTP verification require service credentials.
