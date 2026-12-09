@@ -16,3 +16,7 @@ export async function ownedEvent(req) {
   if (!event) throw new ApiError(404, 'Event not found.');
   return event;
 }
+
+export function assertEditable(event) {
+  if (event.publishingStatus === 'cancelled') throw new ApiError(409, 'Cancelled events are read-only.');
+}

@@ -3,6 +3,7 @@ import { ArrowDown, ArrowLeft, ArrowUp, Eye, ListChecks, Pencil, Plus, Save, Tra
 import { useParams } from 'react-router-dom';
 import { choiceFieldTypes, participantPropertyForType, registrationFieldLabels, registrationFormLimits as limits } from '../../../shared/registrationForm.mjs';
 import { RegistrationFields } from '../components/RegistrationFields.jsx';
+import { EventLinks } from '../components/EventControls.jsx';
 import { Button, Card, EmptyState, Field, Loading, Notice } from '../components/ui.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { useApiResource } from '../hooks/useApiResource.js';
@@ -115,6 +116,7 @@ function Editor({ initial, path }) {
           {previewOnly ? <><Pencil size={17} /> Back to editor</> : <><Eye size={17} /> Try form</>}
         </Button>
       </div>
+      <EventLinks id={saved.event.id} current="registration-form" />
       {cancelled && <Notice>This cancelled event's registration form is read-only.</Notice>}
       <div className={`builder-layout${previewOnly ? ' builder-preview-only' : ''}`}>
         <form className="builder-form" onSubmit={submit} hidden={previewOnly}>

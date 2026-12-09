@@ -5,9 +5,12 @@ import './landingPage.css';
 function detailDate(event) {
   if (!event.startsAt) return '';
   try {
-    return new Intl.DateTimeFormat(undefined, {
+    const format = new Intl.DateTimeFormat(undefined, {
       dateStyle: 'medium', timeStyle: 'short', timeZone: event.timeZone || 'UTC',
-    }).format(new Date(event.startsAt));
+    });
+    const starts = new Date(event.startsAt);
+    const ends = new Date(event.endsAt);
+    return ends > starts ? format.formatRange(starts, ends) : format.format(starts);
   } catch {
     return '';
   }
@@ -81,7 +84,7 @@ function hasContent(content) {
 }
 
 // Event data and page configuration are inputs so this also renders outside the editor.
-export function LandingPage({ event, configuration, preview = false, showEmpty = false }) {
+export function LandingPage({ event, configuration, preview = false, showEmpty = false, registrationLink, children }) {
   const { theme } = configuration;
   const Heading = preview ? 'h2' : 'h1';
   const SectionHeading = preview ? 'h3' : 'h2';
@@ -104,6 +107,7 @@ export function LandingPage({ event, configuration, preview = false, showEmpty =
           {configuration.highlights.some(Boolean) && <ul className="lp-highlights">
             {configuration.highlights.map((highlight, index) => highlight && <li key={index}>{highlight}</li>)}
           </ul>}
+          {registrationLink && <a className="button button-secondary lp-registration-link" href={registrationLink.href}>{registrationLink.label}</a>}
         </div>
       </header>
       {configuration.sections.map((section) => {
@@ -115,6 +119,7 @@ export function LandingPage({ event, configuration, preview = false, showEmpty =
           {filled ? <SectionContent type={section.type} content={content} /> : <span className="lp-empty">Add content in the editor.</span>}
         </section>;
       })}
+      {children}
     </article>
   );
 }

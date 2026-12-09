@@ -157,8 +157,60 @@ test('organization lifecycle, cookie revocation, validation and tenant-scoped da
   assert.deepEqual((await request(formPath, { cookie: firstCookie })).payload.data.fields, registrationForm.fields);
   assert.equal((await saveForm(registrationForm)).status, 409);
 
+  const ticketPath = eventPath + '/tickets';
+  const publishingPath = eventPath + '/publishing';
+  const publicPath = '/public/events/' + created.payload.data.slug;
+  const manage = (path, method, body, cookie = firstCookie) => request(path, { method, body, cookie });
+  const publish = (action, cookie) => manage(publishingPath, 'PATCH', { action }, cookie);
+  assert.equal((await request(publicPath)).status, 404);
+  assert.equal((await publish('publish')).status, 409);
+  assert.equal((await manage(ticketPath, 'POST', { name: 'General', capacity: 10 }, secondCookie)).status, 404);
+  assert.equal((await publish('publish', secondCookie)).status, 404);
+  const ticket1 = await manage(ticketPath, 'POST', { name: 'General', capacity: 10 });
+  assert.equal(ticket1.status, 201);
+  const generalId = ticket1.payload.data.tickets[0].id;
+  assert.equal((await manage(ticketPath, 'POST', { name: 'GENERAL', capacity: 7 })).status, 409);
+  const ticket2 = await manage(ticketPath, 'POST', { name: 'VIP', capacity: 5 });
+  assert.equal(ticket2.status, 201);
+  const vipId = ticket2.payload.data.tickets.find(({ name }) => name === 'VIP').id;
+  const edited = await manage(`${ticketPath}/${vipId}`, 'PATCH', { name: 'Student', description: 'College seats', capacity: 4 });
+  assert.equal(edited.status, 200);
+  assert.equal(edited.payload.data.tickets.find(({ id }) => id === vipId).name, 'Student');
+  assert.equal((await manage(`${ticketPath}/${vipId}`, 'DELETE')).status, 200);
+  const settingsPath = eventPath + '/registration-settings';
+  const settings = { maxCapacity: 3, registrationStartsAt: new Date(now - day).toISOString(), registrationEndsAt: new Date(now + day).toISOString() };
+  assert.equal((await manage(settingsPath, 'PATCH', settings)).status, 200);
+  assert.deepEqual((await request(publishingPath, { cookie: firstCookie })).payload.data.checklist, {
+    details: true, landing: true, form: true, tickets: true, settings: true,
+  });
+  assert.equal((await publish('publish')).status, 200);
+  assert.equal((await publish('open-registration')).payload.data.registrationState, 'open');
+  const publicEvent = await request(publicPath);
+  assert.equal(publicEvent.status, 200);
+  assert.equal(publicEvent.payload.data.tickets[0].remaining, 3);
+  assert.equal(publicEvent.payload.data.configuration.revision, undefined);
+  assert.equal(publicEvent.payload.data.fields[1].participantProperty, undefined);
+  assert.equal((await request('/dashboard', { cookie: firstCookie })).payload.data.totals.activeEvents, 2);
+  await Registration.insertMany([1, 2].map((entry) => ({
+    event: created.payload.data.id, ticketCategory: generalId, registrationId: `phase3-${suffix}-${entry}`,
+  })));
+  assert.equal((await request(publicPath)).payload.data.tickets[0].remaining, 1);
+  assert.equal((await manage(`${ticketPath}/${generalId}`, 'PATCH', { name: 'General', capacity: 1 })).status, 409);
+  assert.equal((await manage(settingsPath, 'PATCH', { ...settings, maxCapacity: 1 })).status, 409);
+  assert.equal((await manage(`${ticketPath}/${generalId}`, 'DELETE')).status, 409);
+  assert.equal((await manage(`${ticketPath}/${generalId}`, 'PATCH', { active: false })).status, 200);
+  assert.equal((await request(publicPath)).payload.data.registration.state, 'sold-out');
+  assert.equal((await publish('close-registration')).status, 200);
+  assert.equal((await request(publicPath)).payload.data.registration.state, 'closed');
+  assert.equal((await publish('unpublish')).status, 200);
+  assert.equal((await request(publicPath)).status, 404);
+  assert.equal((await request('/dashboard', { cookie: firstCookie })).payload.data.totals.activeEvents, 1);
+  assert.equal((await manage(`${ticketPath}/${generalId}`, 'PATCH', { active: true })).status, 200);
+  assert.equal((await publish('publish')).status, 200);
+
   const cancelled = await request(eventPath + '/cancel', { method: 'POST', cookie: firstCookie });
   assert.equal(cancelled.payload.data.publishingStatus, 'cancelled');
+  assert.equal((await request(publicPath)).status, 404);
   assert.equal((await request(eventPath, { method: 'PATCH', cookie: firstCookie, body: eventValues })).status, 409);
   assert.equal((await saveForm({ ...registrationForm, revision: 1 })).status, 409);
 

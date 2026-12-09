@@ -46,7 +46,7 @@ export const eventInput = z.strictObject({
 
 export const eventListInput = z.strictObject({
   q: text(100),
-  status: z.enum(['draft', 'published', 'cancelled']).optional(),
+  status: z.enum(['draft', 'published', 'unpublished', 'cancelled']).optional(),
   page: z.string().regex(/^[1-9][0-9]{0,5}$/).transform(Number).optional().default(1),
 });
 

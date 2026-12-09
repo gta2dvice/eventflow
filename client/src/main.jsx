@@ -13,6 +13,9 @@ import { Home } from './pages/Home.jsx';
 import { Login } from './pages/Login.jsx';
 import { LandingEditor } from './pages/LandingEditor.jsx';
 import { RegistrationFormEditor } from './pages/RegistrationFormEditor.jsx';
+import { TicketCategories } from './pages/TicketCategories.jsx';
+import { Publishing } from './pages/Publishing.jsx';
+import { PublicEvent } from './pages/PublicEvent.jsx';
 import { Settings } from './pages/Settings.jsx';
 import { SignUp } from './pages/SignUp.jsx';
 import { NotFound, PendingModule } from './pages/StatusPages.jsx';
@@ -27,6 +30,7 @@ function App() {
       <a href="#main" className="skip-link">Skip to content</a>
       <Routes>
         <Route path="/" element={<Home />} />
+        <Route path="/event/:slug" element={<PublicEvent />} />
         <Route element={<GuestRoute />}>
           <Route element={<AuthLayout />}>
             <Route path="/signup" element={<SignUp />} />
@@ -42,6 +46,8 @@ function App() {
             <Route path="/events/:eventId/edit" element={<EventFormPage />} />
             <Route path="/events/:eventId/landing-page" element={<LandingEditor />} />
             <Route path="/events/:eventId/registration-form" element={<RegistrationFormEditor />} />
+            <Route path="/events/:eventId/tickets" element={<TicketCategories />} />
+            <Route path="/events/:eventId/publishing" element={<Publishing />} />
             <Route path="/participants" element={<PendingModule page="participants" />} />
           </Route>
         </Route>

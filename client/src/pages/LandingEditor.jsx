@@ -3,6 +3,7 @@ import { ArrowLeft, Eye, Pencil, Plus, Save, Trash2 } from 'lucide-react';
 import { useParams } from 'react-router-dom';
 import { landingFonts, landingLimits, landingThemes, newLandingSection, sectionTypes } from '../../../shared/landingPage.mjs';
 import { LogoField } from '../components/LogoField.jsx';
+import { EventLinks } from '../components/EventControls.jsx';
 import { LandingPage } from '../components/landing/LandingPage.jsx';
 import { SectionEditor } from '../components/landing/SectionEditor.jsx';
 import { Button, Card, Field, Loading, Notice } from '../components/ui.jsx';
@@ -117,6 +118,7 @@ function Editor({ initial }) {
           {previewOnly ? <><Pencil size={17} /> Back to editor</> : <><Eye size={17} /> Preview page</>}
         </Button>
       </div>
+      <EventLinks id={event.id} current="landing-page" />
       {cancelled && <Notice>This cancelled event’s landing page is read-only.</Notice>}
       <div className={layoutClass}>
         <form className="builder-form" onSubmit={submit} hidden={previewOnly}>

@@ -1,24 +1,20 @@
 import { useState } from 'react';
-import { ArrowLeft, CircleX, LayoutTemplate, Save } from 'lucide-react';
+import { ArrowLeft, CircleX, Save } from 'lucide-react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Badge, Button, Card, Field, Loading, Modal, Notice } from '../components/ui.jsx';
+import { Button, Card, Field, Loading, Modal, Notice } from '../components/ui.jsx';
+import { EventLinks, EventStatuses } from '../components/EventControls.jsx';
 import { LogoField } from '../components/LogoField.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { useApiResource } from '../hooks/useApiResource.js';
 import { api, getError } from '../services/api.js';
+import { dateTimeInput as dateInput } from '../utils/format.js';
 
 const mediaFields = [
   { key: 'banner', removeKey: 'removeBanner', label: 'Event banner' },
   { key: 'logo', removeKey: 'removeLogo', label: 'Event logo' },
 ];
 const browserTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-
-function dateInput(value) {
-  if (!value) return '';
-  const date = new Date(value);
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-}
 
 function initialValues(event, organization) {
   return {
@@ -119,11 +115,9 @@ function EventForm({ event }) {
       <Button to="/events" variant="ghost" className="mb-3"><ArrowLeft size={16} /> My Events</Button>
       <div className="page-heading">
         <div><h1>{event ? 'Manage event' : 'Create event'}</h1><p>{event ? event.name : 'Enter the details for your event draft.'}</p></div>
-        {event && <div className="flex flex-wrap items-center gap-2">
-          <Badge tone={event.publishingStatus === 'draft' ? 'indigo' : 'neutral'}>{event.publishingStatus}</Badge>
-          <Button to={`/events/${event.id}/landing-page`} variant="secondary"><LayoutTemplate size={17} /> Landing page</Button>
-        </div>}
+        {event && <EventStatuses {...event} />}
       </div>
+      {event && <EventLinks id={event.id} current="edit" />}
       {cancelled && <Notice>This event has been cancelled. Its details are read-only.</Notice>}
       {message && <Notice error>{message}</Notice>}
       <form onSubmit={submit}>

@@ -39,3 +39,7 @@
 .lp-faq .lp-copy { padding-top: .35rem; }
 .lp-link { display: inline-flex; align-items: center; gap: .3rem; text-decoration: underline; text-underline-offset: .2em; font-size: .89rem; margin-top: .22rem; }
 .lp-empty { color: var(--lp-muted); font-size: .85rem; }
+.public-event-shell { max-width: 1120px; margin: 0 auto; padding: clamp(.75rem, 3vw, 2rem); }
+.lp-registration-link { margin-top: 1rem; }
+.lp-registration { scroll-margin-top: 1rem; }
+.lp-registration-form { max-width: 42rem; margin-top: 1.25rem; padding: clamp(.75rem, 3vw, 1.4rem); background: var(--white); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; }

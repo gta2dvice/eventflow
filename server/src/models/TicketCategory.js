@@ -7,7 +7,8 @@ const ticketCategorySchema = new Schema({
   description: { type: String, trim: true, maxlength: 1000 },
   capacity: { ...capacity, required: true },
   registrationCount: counter,
-}, { timestamps: true });
+  active: { type: Boolean, default: true },
+}, { timestamps: true, optimisticConcurrency: true });
 
 ticketCategorySchema.pre('validate', function () {
   if (this.registrationCount > this.capacity) this.invalidate('capacity', 'Capacity cannot be below the registration count.');

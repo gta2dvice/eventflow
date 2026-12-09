@@ -50,7 +50,7 @@ const eventSchema = new Schema({
   registrationCount: counter,
   registrationStartsAt: Date,
   registrationEndsAt: Date,
-  publishingStatus: { type: String, enum: ['draft', 'published', 'cancelled'], default: 'draft' },
+  publishingStatus: { type: String, enum: ['draft', 'published', 'unpublished', 'cancelled'], default: 'draft' },
   registrationStatus: { type: String, enum: ['open', 'closed'], default: 'closed' },
 }, { timestamps: true, optimisticConcurrency: true });
 

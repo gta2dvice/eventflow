@@ -6,6 +6,8 @@ import { eventController } from '../controllers/events.js';
 import { landingPageController } from '../controllers/landingPage.js';
 import { organizationController } from '../controllers/organization.js';
 import { registrationFormController } from '../controllers/registrationForm.js';
+import { publishingController } from '../controllers/publishing.js';
+import { ticketsController } from '../controllers/tickets.js';
 import { requireOrganization } from '../middleware/auth.js';
 import { eventImageUpload, landingPageUpload, logoUpload } from '../middleware/upload.js';
 import { ApiError, send } from '../utils/http.js';
@@ -30,6 +32,7 @@ export function apiRoutes(services) {
     return send(res, { status: 'ok' });
   });
   router.get('/capabilities', (_req, res) => send(res, { logoUpload: services.media.enabled }));
+  router.get('/public/events/:slug', publishingController.publicEvent);
   router.post('/auth/signup', limit(10, 'Too many sign-up attempts. Try again in 15 minutes.'), logoUpload, organization.signUp);
   router.post('/auth/login', limit(35, 'Too many sign-in attempts. Try again in 15 minutes.'), organization.login);
   router.post('/auth/logout', organization.logout);
@@ -45,5 +48,12 @@ export function apiRoutes(services) {
   router.patch('/events/:eventId/landing-page', signedIn, eventWrites, landingPageUpload, landingPage.update);
   router.get('/events/:eventId/registration-form', signedIn, registrationFormController.current);
   router.patch('/events/:eventId/registration-form', signedIn, eventWrites, registrationFormController.update);
+  router.get('/events/:eventId/tickets', signedIn, ticketsController.current);
+  router.post('/events/:eventId/tickets', signedIn, eventWrites, ticketsController.create);
+  router.patch('/events/:eventId/tickets/:ticketId', signedIn, eventWrites, ticketsController.update);
+  router.delete('/events/:eventId/tickets/:ticketId', signedIn, eventWrites, ticketsController.remove);
+  router.patch('/events/:eventId/registration-settings', signedIn, eventWrites, ticketsController.settings);
+  router.get('/events/:eventId/publishing', signedIn, publishingController.current);
+  router.patch('/events/:eventId/publishing', signedIn, eventWrites, publishingController.update);
   return router;
 }

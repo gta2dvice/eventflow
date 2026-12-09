@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { CalendarDays, ChevronLeft, ChevronRight, LayoutTemplate, ListChecks, MapPin, Pencil, Plus, Search, Video } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, Globe, LayoutTemplate, ListChecks, MapPin, Pencil, Plus, Search, Ticket, Video } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
-import { Badge, Button, Card, EmptyState, Field, Notice } from '../components/ui.jsx';
+import { Button, Card, EmptyState, Field, Notice } from '../components/ui.jsx';
+import { EventStatuses } from '../components/EventControls.jsx';
 import { useApiResource } from '../hooks/useApiResource.js';
 import { formatDateTime, formatNumber } from '../utils/format.js';
 
@@ -14,8 +15,8 @@ function EventCard({ event }) {
         <div className="event-card-summary">
           {event.logoUrl && <img className="event-card-logo" src={event.logoUrl} alt="" />}
           <div className="min-w-0"><h2>{event.name}</h2><p>{event.category}</p></div>
-          <Badge tone={event.publishingStatus === 'published' ? 'green' : event.publishingStatus === 'draft' ? 'indigo' : 'neutral'}>{event.publishingStatus}</Badge>
         </div>
+        <EventStatuses {...event} />
         <div className="event-card-meta"><CalendarDays size={17} /><span>{formatDateTime(event.startsAt)}</span></div>
         <div className="event-card-meta"><Location size={17} /><span>{event.mode === 'online' ? 'Online' : event.venue || 'In person'}</span></div>
         <div className="event-card-actions">
@@ -23,6 +24,8 @@ function EventCard({ event }) {
           <div className="flex flex-wrap justify-end gap-1">
             <Button variant="ghost" to={`/events/${event.id}/landing-page`} aria-label={`Landing page for ${event.name}`}><LayoutTemplate size={15} /> Landing page</Button>
             <Button variant="ghost" to={`/events/${event.id}/registration-form`} aria-label={`Registration form for ${event.name}`}><ListChecks size={15} /> Registration form</Button>
+            <Button variant="ghost" to={`/events/${event.id}/tickets`} aria-label={`Tickets for ${event.name}`}><Ticket size={15} /> Tickets</Button>
+            <Button variant="ghost" to={`/events/${event.id}/publishing`} aria-label={`Publishing for ${event.name}`}><Globe size={15} /> Publishing</Button>
             <Button variant="secondary" to={`/events/${event.id}/edit`} aria-label={`Manage ${event.name}`}><Pencil size={15} /> Manage</Button>
           </div>
         </div>
@@ -31,7 +34,7 @@ function EventCard({ event }) {
   );
 }
 
-const validStatuses = ['draft', 'published', 'cancelled'];
+const validStatuses = ['draft', 'published', 'unpublished', 'cancelled'];
 
 export function Events() {
   const [params, setParams] = useSearchParams();
@@ -66,7 +69,7 @@ export function Events() {
             placeholder="Event name or category" onChange={(event) => setQuery(event.target.value)} />
           <Field label="Status" as="select" value={activeStatus} onChange={(event) => updateFilters(query, event.target.value)}>
             <option value="">All statuses</option><option value="draft">Draft</option>
-            <option value="published">Published</option><option value="cancelled">Cancelled</option>
+            <option value="published">Published</option><option value="unpublished">Unpublished</option><option value="cancelled">Cancelled</option>
           </Field>
           <Button type="submit" variant="secondary"><Search size={17} /> Search</Button>
           {(activeQuery || activeStatus) && <Button variant="ghost" onClick={() => { setQuery(''); updateFilters('', ''); }}>Clear filters</Button>}

@@ -28,7 +28,7 @@ export function createApp(config) {
     cors({
       origin: (origin, cb) => cb(null, origin === config.clientOrigin),
       credentials: true,
-      methods: ['GET', 'HEAD', 'POST', 'PATCH', 'OPTIONS'],
+      methods: ['GET', 'HEAD', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
       allowedHeaders: ['Content-Type', 'X-EventFlow-Request'],
     }),
     protectWrites(config.clientOrigin),

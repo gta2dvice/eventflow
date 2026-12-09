@@ -1,6 +1,6 @@
 # EventFlow
 
-EventFlow is a multi-tenant event workspace built for the Addon Shareware full-stack hiring assignment. EventFlow supports organization accounts, profiles, the dashboard and event management.
+EventFlow is a multi-tenant event workspace built for the Addon Shareware full-stack hiring assignment. Organizations can create events, build landing pages and forms, manage free tickets, and publish public event websites.
 
 ## Run locally
 
@@ -75,7 +75,7 @@ Success responses use `{ success: true, data }`. Errors use `{ success: false, m
 
 ## Event management
 
-In **My Events**, organizations can search or filter their events, create drafts, edit event details and cancel events. The event details form uses the browser's local time zone. Banner and logo uploads use the existing Cloudinary configuration. Cancellation closes registration and retains the event as a read-only record. Each event has a landing page builder and a registration form builder.
+In **My Events**, organizations can search or filter their events, create drafts, edit event details and cancel events. The event details form uses the browser's local time zone. Banner and logo uploads use the existing Cloudinary configuration. Cancellation closes registration and retains the event as a read-only record. Use the event navigation to move between event details, landing page, registration form, tickets and publishing.
 
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
@@ -95,7 +95,29 @@ The authenticated `GET` and `PATCH /api/events/:eventId/landing-page` endpoints 
 
 Open **My Events** and choose **Registration form**. Add up to 20 questions, choose from nine answer types, and mark questions as required. Dropdown, single-choice, and multiple-choice questions accept two to eight options. Short answers, email, and phone questions can be linked to the corresponding participant details. Use the arrow buttons to reorder questions and **Try form** to interact with the live preview. **Save form** stores the ordered questions with the event.
 
-The authenticated `GET` and `PATCH /api/events/:eventId/registration-form` endpoints enforce organization ownership. `GET` returns `event`, `revision` and `fields`. `PATCH` accepts a JSON object containing the current `revision` and the complete ordered `fields` array. Every question retains its `fieldId` across edits and reordering. Concurrent or stale edits receive HTTP 409. Cancelled events can be previewed and are read-only. The `RegistrationFields` component renders the question inputs and can be reused on a future public registration page.
+The authenticated `GET` and `PATCH /api/events/:eventId/registration-form` endpoints enforce organization ownership. `GET` returns `event`, `revision` and `fields`. `PATCH` accepts a JSON object containing the current `revision` and the complete ordered `fields` array. Every question retains its `fieldId` across edits and reordering. Concurrent or stale edits receive HTTP 409. Cancelled events can be previewed and are read-only. The builder preview and public event page share the `RegistrationFields` component.
+
+### Tickets and registration settings
+
+Open **My Events → Tickets** to add, edit or deactivate free ticket categories. Names are case-insensitively unique per event. Tickets can be deleted while their registration count is zero. Existing registrations set the lower bound for both ticket and event capacity. The page shows total capacity, registered participants, and remaining inventory. Each active ticket's availability is capped by the event's remaining capacity.
+
+Set the event-wide limit and schedule in **Registration settings**. The registration window starts at the opening time and closes at the closing time. It must close by the event end. Use **Open registrations** after publishing to enable the window. If the opening time is in the future, the public page shows when registration starts. Manually closing registration takes effect immediately and keeps the page public.
+
+### Publishing and public links
+
+Open **My Events → Publishing**. The checklist requires valid event details, a saved landing page, at least one saved form question, an active ticket category, and valid registration settings. Images are optional. Publish and copy the stable link at `/event/:slug`. Unpublishing or cancelling removes public access. Republishing an unpublished event reuses its slug and starts with registrations closed.
+
+The public page renders the saved layout and registration fields without sign-in. Visitors can select an available free ticket and check their answers. The page displays closed, scheduled, and sold-out states. Participant submission, seat reservation and confirmation emails are Phase 4 work.
+
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| GET, POST | `/api/events/:eventId/tickets` | List ticket inventory or create a free ticket category |
+| PATCH, DELETE | `/api/events/:eventId/tickets/:ticketId` | Edit, activate, deactivate, or delete an empty ticket category |
+| PATCH | `/api/events/:eventId/registration-settings` | Set `maxCapacity`, `registrationStartsAt`, and `registrationEndsAt` |
+| GET, PATCH | `/api/events/:eventId/publishing` | Read checklist and status or apply `publish`, `unpublish`, `open-registration`, or `close-registration` through the `action` property |
+| GET | `/api/public/events/:slug` | Read the published event's public content, questions and ticket availability |
+
+The public response includes explicit fields for the published landing page and ticket availability. Add public contact information in the landing page's Contact section. The account profile, private meeting link, Cloudinary asset IDs and form revisions stay private.
 
 ## Data model
 
@@ -111,7 +133,7 @@ erDiagram
 - **Organization** has a normalized unique email, bcrypt hash, contact information, logo, status and role.
 - **Session** has a unique JWT ID and an expiry indexed for automatic cleanup.
 - **Event** has a unique readable slug and indexed ownership and date fields. It contains organizer and contact data, ordered landing-page sections, stable registration-field definitions, publishing state, registration window and a capacity counter.
-- **Ticket category** belongs to an event and has a case-insensitive unique name per event, a capacity and a counter.
+- **Ticket category** belongs to an event and has a case-insensitive unique name per event, a capacity, a counter and an active flag.
 - **Registration** references its event and ticket category. It stores a unique registration ID, optional participant contact fields, keyed answers, a field snapshot and its registration timestamp.
 
 MongoDB accommodates varying registration responses and configurable landing pages. Express and Mongoose provide modular HTTP routing, validation and indexing. React, Vite and Tailwind keep the client build small and support responsive UI components.
@@ -120,7 +142,7 @@ MongoDB accommodates varying registration responses and configurable landing pag
 
 Resolve organization event operations with a filter containing both the event ID and `req.organization._id`. Resolve registration and ticket operations through an owned event, and scope child queries by that event ID. Public event routes should resolve only published slugs and return explicit projections. Never accept ownership from request bodies.
 
-When registration is implemented, use an Atlas replica-set transaction to reserve both capacity counters with conditional updates, check the registration state and window in that transaction, and insert the registration before committing. Resolve the ticket through the selected event, handle write conflicts and retries, and enqueue or send confirmations after commit. The current dashboard counts registration documents through the tenant’s events. Event and ticket counters are reserved for transactional capacity checks. Recharts can be added when a registration trend chart has data to plot.
+When registration is implemented, reconcile existing event and ticket counters against registration documents before enabling submissions. In a MongoDB replica-set transaction, reserve both counters with conditional updates that enforce publication, the enabled registration window, ticket activity and both limits. Increment the event and ticket version keys (`__v`) in the same transaction so organizer edits detect competing writes. Insert the registration before committing, handle write conflicts and retries, and send confirmations after commit. The current dashboard counts registration documents through the tenant's events.
 
 ## Tests
 
@@ -128,7 +150,7 @@ When registration is implemented, use an Atlas replica-set transaction to reserv
 npm test
 ```
 
-The suite checks request protection, configuration, validation and schema behavior. To include the real MongoDB integration test, set `TEST_MONGODB_URI` to a development MongoDB instance or Atlas test cluster and run the same command. The test creates and drops a randomly named test database. Use a database user permitted to perform those operations on that test cluster.
+The suite checks request protection, configuration, validation, ticket and event limits, window boundaries, readiness, publication visibility and the public response. The MongoDB integration test also exercises live ticket changes, registration counts, publishing and the dashboard. It is skipped without `TEST_MONGODB_URI`. Set that variable to a development MongoDB instance or Atlas test cluster to run it. The test creates and drops a randomly named test database. Use a database user permitted to perform those operations.
 
 ## Scope and assumptions
 
@@ -137,6 +159,7 @@ The suite checks request protection, configuration, validation and schema behavi
 - Event management supports draft creation, search and filtering, editing, image management and cancellation.
 - The landing page builder supports an editable hero, seven section types, appearance controls, live preview and per-event saves.
 - The registration form builder supports nine field types, required questions, ordered choices, participant-detail mapping and an interactive preview.
-- Pending modules include tickets, publishing, participant registration and management, CSV export, and platform administration.
+- Phase 3 includes free ticket inventory, event-wide limits and registration windows, publishing, and the public event page with dynamic form validation.
+- Pending modules include participant submissions, participant management, CSV export, and platform administration.
 - No demo credentials are bundled. Create an organization after configuring MongoDB.
 - A local development deployment uses one API process and a local Vite proxy. Logo upload and SMTP verification require service credentials.
