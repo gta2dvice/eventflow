@@ -5,6 +5,7 @@ import { dashboard } from '../controllers/dashboard.js';
 import { eventController } from '../controllers/events.js';
 import { landingPageController } from '../controllers/landingPage.js';
 import { organizationController } from '../controllers/organization.js';
+import { registrationFormController } from '../controllers/registrationForm.js';
 import { requireOrganization } from '../middleware/auth.js';
 import { eventImageUpload, landingPageUpload, logoUpload } from '../middleware/upload.js';
 import { ApiError, send } from '../utils/http.js';
@@ -42,5 +43,7 @@ export function apiRoutes(services) {
   router.post('/events/:eventId/cancel', signedIn, eventWrites, events.cancel);
   router.get('/events/:eventId/landing-page', signedIn, landingPage.current);
   router.patch('/events/:eventId/landing-page', signedIn, eventWrites, landingPageUpload, landingPage.update);
+  router.get('/events/:eventId/registration-form', signedIn, registrationFormController.current);
+  router.patch('/events/:eventId/registration-form', signedIn, eventWrites, registrationFormController.update);
   return router;
 }

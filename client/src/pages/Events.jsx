@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CalendarDays, ChevronLeft, ChevronRight, LayoutTemplate, MapPin, Pencil, Plus, Search, Video } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, LayoutTemplate, ListChecks, MapPin, Pencil, Plus, Search, Video } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { Badge, Button, Card, EmptyState, Field, Notice } from '../components/ui.jsx';
 import { useApiResource } from '../hooks/useApiResource.js';
@@ -22,6 +22,7 @@ function EventCard({ event }) {
           <small>{formatNumber(event.registrationCount ?? 0)} registrations</small>
           <div className="flex flex-wrap justify-end gap-1">
             <Button variant="ghost" to={`/events/${event.id}/landing-page`} aria-label={`Landing page for ${event.name}`}><LayoutTemplate size={15} /> Landing page</Button>
+            <Button variant="ghost" to={`/events/${event.id}/registration-form`} aria-label={`Registration form for ${event.name}`}><ListChecks size={15} /> Registration form</Button>
             <Button variant="secondary" to={`/events/${event.id}/edit`} aria-label={`Manage ${event.name}`}><Pencil size={15} /> Manage</Button>
           </div>
         </div>

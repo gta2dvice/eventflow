@@ -12,6 +12,7 @@ import { EventFormPage } from './pages/EventFormPage.jsx';
 import { Home } from './pages/Home.jsx';
 import { Login } from './pages/Login.jsx';
 import { LandingEditor } from './pages/LandingEditor.jsx';
+import { RegistrationFormEditor } from './pages/RegistrationFormEditor.jsx';
 import { Settings } from './pages/Settings.jsx';
 import { SignUp } from './pages/SignUp.jsx';
 import { NotFound, PendingModule } from './pages/StatusPages.jsx';
@@ -40,6 +41,7 @@ function App() {
             <Route path="/events/new" element={<EventFormPage />} />
             <Route path="/events/:eventId/edit" element={<EventFormPage />} />
             <Route path="/events/:eventId/landing-page" element={<LandingEditor />} />
+            <Route path="/events/:eventId/registration-form" element={<RegistrationFormEditor />} />
             <Route path="/participants" element={<PendingModule page="participants" />} />
           </Route>
         </Route>

@@ -22,13 +22,13 @@ export const profileInput = z.strictObject({
   ...profile, removeLogo: z.union([z.literal(true), z.literal('true')]).optional(),
 });
 
-export function validate(schema, value, { generic = false } = {}) {
+export function validate(schema, value, { generic = false, nested = false } = {}) {
   const result = schema.safeParse(value);
   if (result.success) return result.data;
   if (generic) throw new ApiError(401, 'Email or password is incorrect.');
   const fields = {};
   for (const issue of result.error.issues) {
-    if (issue.path[0]) fields[issue.path[0]] ??= issue.message;
+    if (issue.path[0]) fields[nested ? issue.path.join('.') : issue.path[0]] ??= issue.message;
   }
   throw new ApiError(400, 'Check the information you entered and try again.', fields);
 }

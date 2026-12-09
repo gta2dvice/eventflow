@@ -142,9 +142,25 @@ test('organization lifecycle, cookie revocation, validation and tenant-scoped da
   assert.equal(reopened.payload.data.configuration.heading, landing.heading);
   assert.equal((await request(landingPath, { method: 'PATCH', cookie: firstCookie, body: landing })).status, 409);
 
+  const formPath = eventPath + '/registration-form';
+  const registrationForm = {
+    revision: 0,
+    fields: [
+      { fieldId: 'diet', label: 'Dietary preference', type: 'dropdown', options: ['Vegetarian', 'Other'], required: false },
+      { fieldId: 'email', label: 'Email address', type: 'email', options: [], required: true, participantProperty: 'email' },
+    ],
+  };
+  const saveForm = (body, cookie = firstCookie) => request(formPath, { method: 'PATCH', cookie, body });
+  assert.equal((await request(formPath, { cookie: secondCookie })).status, 404);
+  assert.equal((await saveForm(registrationForm, secondCookie)).status, 404);
+  assert.equal((await saveForm(registrationForm)).status, 200);
+  assert.deepEqual((await request(formPath, { cookie: firstCookie })).payload.data.fields, registrationForm.fields);
+  assert.equal((await saveForm(registrationForm)).status, 409);
+
   const cancelled = await request(eventPath + '/cancel', { method: 'POST', cookie: firstCookie });
   assert.equal(cancelled.payload.data.publishingStatus, 'cancelled');
   assert.equal((await request(eventPath, { method: 'PATCH', cookie: firstCookie, body: eventValues })).status, 409);
+  assert.equal((await saveForm({ ...registrationForm, revision: 1 })).status, 409);
 
   const edit = { name: 'Updated Orion', phone: '+919876543211', description: 'New profile' };
   assert.equal((await request('/organization/profile', { cookie: firstCookie, method: 'PATCH', body: { ...edit, organization: second.payload.data.id } })).status, 400);

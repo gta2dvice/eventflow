@@ -75,7 +75,7 @@ Success responses use `{ success: true, data }`. Errors use `{ success: false, m
 
 ## Event management
 
-In **My Events**, organizations can search or filter their events, create drafts, edit event details and cancel events. The form uses the browser’s local time zone. Banner and logo uploads use the existing Cloudinary configuration. Cancellation closes registration and retains the event as a read-only record. The landing page builder is available for events. The registration form builder, publishing and participant management are later phases.
+In **My Events**, organizations can search or filter their events, create drafts, edit event details and cancel events. The event details form uses the browser's local time zone. Banner and logo uploads use the existing Cloudinary configuration. Cancellation closes registration and retains the event as a read-only record. Each event has a landing page builder and a registration form builder.
 
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
@@ -90,6 +90,12 @@ In **My Events**, organizations can search or filter their events, create drafts
 Open **My Events** and choose **Landing page** on an event. The Classic event template starts with the hero and seven editable sections. Add, remove or reorder sections, enter public-facing content, adjust appearance, and use **Preview page** to view the unsaved design. **Save landing page** stores the layout with the event. Banner and logo edits use the same event media as **Manage event** and require Cloudinary for uploads.
 
 The authenticated `GET` and `PATCH /api/events/:eventId/landing-page` endpoints enforce organization ownership. Saves are revision-checked. Save accepts JSON or multipart form data with a JSON `configuration` field and optional `banner` and `logo` files. The reusable `LandingPage` component receives an event and configuration as props.
+
+### Registration form builder
+
+Open **My Events** and choose **Registration form**. Add up to 20 questions, choose from nine answer types, and mark questions as required. Dropdown, single-choice, and multiple-choice questions accept two to eight options. Short answers, email, and phone questions can be linked to the corresponding participant details. Use the arrow buttons to reorder questions and **Try form** to interact with the live preview. **Save form** stores the ordered questions with the event.
+
+The authenticated `GET` and `PATCH /api/events/:eventId/registration-form` endpoints enforce organization ownership. `GET` returns `event`, `revision` and `fields`. `PATCH` accepts a JSON object containing the current `revision` and the complete ordered `fields` array. Every question retains its `fieldId` across edits and reordering. Concurrent or stale edits receive HTTP 409. Cancelled events can be previewed and are read-only. The `RegistrationFields` component renders the question inputs and can be reused on a future public registration page.
 
 ## Data model
 
@@ -130,6 +136,7 @@ The suite checks request protection, configuration, validation and schema behavi
 - Active events are published events that have yet to end. Upcoming and past lists exclude cancelled events. An event currently in progress counts as active while published and appears in neither date list. Each preview lists up to five records.
 - Event management supports draft creation, search and filtering, editing, image management and cancellation.
 - The landing page builder supports an editable hero, seven section types, appearance controls, live preview and per-event saves.
-- Pending modules include the registration form builder, tickets, publishing, participant registration and management, CSV export, and platform administration.
+- The registration form builder supports nine field types, required questions, ordered choices, participant-detail mapping and an interactive preview.
+- Pending modules include tickets, publishing, participant registration and management, CSV export, and platform administration.
 - No demo credentials are bundled. Create an organization after configuring MongoDB.
 - A local development deployment uses one API process and a local Vite proxy. Logo upload and SMTP verification require service credentials.

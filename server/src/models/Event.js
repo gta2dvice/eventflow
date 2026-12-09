@@ -45,6 +45,7 @@ const eventSchema = new Schema({
     sections: [sectionSchema],
   },
   registrationFields: { type: [fieldSchema], validate: uniqueFieldIds },
+  registrationFormRevision: { type: Number, default: 0, min: 0, validate: Number.isSafeInteger },
   maxCapacity: capacity,
   registrationCount: counter,
   registrationStartsAt: Date,

@@ -1,9 +1,10 @@
 import { Schema } from 'mongoose';
+import { registrationFieldTypes } from '../../../shared/registrationForm.mjs';
 
 export const phonePattern = /^\+?[\d(). -]{7,25}$/;
 export const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export const fieldIdPattern = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/;
-export const fieldTypes = ['short-text', 'long-text', 'email', 'phone', 'number', 'dropdown', 'radio', 'checkbox', 'date'];
+export const fieldTypes = registrationFieldTypes;
 
 export const assetSchema = new Schema({
   url: { type: String, required: true, match: /^https:\/\//, maxlength: 2048 },
