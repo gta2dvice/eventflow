@@ -1,0 +1,73 @@
+import { Types } from 'mongoose';
+import { saveEvent } from '../services/eventMedia.js';
+import { eventFilter, ownedEvent, ownership } from '../utils/eventOwnership.js';
+import { Event } from '../models/Event.js';
+import { ApiError, send } from '../utils/http.js';
+import { eventFields, eventInput, eventListInput, eventSlug } from '../utils/eventValidation.js';
+import { validate } from '../utils/validation.js';
+
+const pageSize = 12;
+const listFields = 'name slug category mode venue startsAt endsAt timeZone publishingStatus registrationCount logo banner';
+
+function eventView(event) {
+  const {
+    _id, name, slug, description, category, mode, venue, startsAt, endsAt, timeZone,
+    organizer, contact, banner, logo, publishingStatus, registrationCount, createdAt, updatedAt,
+  } = event;
+  return {
+    id: _id, name, slug, description, category, mode, venue, startsAt, endsAt, timeZone,
+    organizer, contact, bannerUrl: banner?.url ?? null, logoUrl: logo?.url ?? null,
+    publishingStatus, registrationCount, createdAt, updatedAt,
+  };
+}
+
+export function eventController({ media }) {
+  return {
+    async list(req, res) {
+      const { q, status, page } = validate(eventListInput, req.query);
+      const filter = ownership(req);
+      if (status) filter.publishingStatus = status;
+      if (q) {
+        const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        filter.$or = [{ name: new RegExp(escaped, 'i') }, { category: new RegExp(escaped, 'i') }];
+      }
+      const [events, total] = await Promise.all([
+        Event.find(filter).select(listFields).sort({ startsAt: -1, _id: -1 })
+          .skip((page - 1) * pageSize).limit(pageSize).lean(),
+        Event.countDocuments(filter),
+      ]);
+      return send(res, { events: events.map(eventView), page, pageSize, total });
+    },
+
+    async create(req, res) {
+      const input = validate(eventInput, req.body);
+      const id = new Types.ObjectId();
+      const event = new Event({ _id: id, ...ownership(req), ...eventFields(input), slug: eventSlug(input.name, id) });
+      await saveEvent(event, input, req, media);
+      return send(res, eventView(event), 201);
+    },
+
+    async current(req, res) {
+      return send(res, eventView(await ownedEvent(req)));
+    },
+
+    async update(req, res) {
+      const event = await ownedEvent(req);
+      if (event.publishingStatus === 'cancelled') throw new ApiError(409, 'Cancelled events are read-only.');
+      const input = validate(eventInput, req.body);
+      event.set(eventFields(input));
+      await saveEvent(event, input, req, media);
+      return send(res, eventView(event));
+    },
+
+    async cancel(req, res) {
+      const filter = eventFilter(req);
+      const event = await Event.findOneAndUpdate({ ...filter, publishingStatus: { $ne: 'cancelled' } }, {
+        $set: { publishingStatus: 'cancelled', registrationStatus: 'closed' },
+        $inc: { __v: 1 },
+      }, { new: true });
+      if (event) return send(res, eventView(event));
+      return send(res, eventView(await ownedEvent(req)));
+    },
+  };
+}

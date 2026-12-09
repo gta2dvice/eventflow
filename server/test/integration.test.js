@@ -1,0 +1,165 @@
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import test from 'node:test';
+import bcrypt from 'bcryptjs';
+import mongoose from 'mongoose';
+import { createApp } from '../src/app.js';
+import { connectDatabase } from '../src/config/database.js';
+import { loadConfig } from '../src/config/env.js';
+import { Event } from '../src/models/Event.js';
+import { Organization } from '../src/models/Organization.js';
+import { Registration } from '../src/models/Registration.js';
+import { TicketCategory } from '../src/models/TicketCategory.js';
+
+const uri = process.env.TEST_MONGODB_URI;
+const origin = 'http://localhost:5173';
+const password = 'test-password-for-eventflow';
+
+test('organization lifecycle, cookie revocation, validation and tenant-scoped dashboard', { skip: !uri }, async (t) => {
+  const suffix = randomBytes(5).toString('hex');
+  const mongoUrl = new URL(uri);
+  mongoUrl.pathname = '/eventflow_test_' + suffix;
+  const config = loadConfig({ MONGODB_URI: mongoUrl.href, JWT_SECRET: randomBytes(32).toString('hex'), CLIENT_URL: origin });
+  t.after(async () => {
+    try {
+      if (mongoose.connection.readyState === 1) await mongoose.connection.dropDatabase();
+    } finally {
+      await mongoose.disconnect();
+    }
+  });
+  await connectDatabase(config.mongoUri);
+  const { app } = createApp(config);
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise((resolve, reject) => server.once('listening', resolve).once('error', reject));
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const base = 'http://127.0.0.1:' + server.address().port + '/api';
+
+  async function request(path, { method = 'GET', body, cookie, requestOrigin = origin, csrf = true } = {}) {
+    const headers = { Origin: requestOrigin };
+    if (csrf) headers['X-EventFlow-Request'] = '1';
+    if (cookie) headers.Cookie = cookie;
+    if (body && !(body instanceof FormData)) headers['Content-Type'] = 'application/json';
+    const response = await fetch(base + path, { method, headers, body: body instanceof FormData ? body : JSON.stringify(body) });
+    return { status: response.status, payload: await response.json(), cookie: response.headers.get('set-cookie'), headers: response.headers };
+  }
+
+  const profile = (name) => ({ name, email: name.toLowerCase() + '@example.test', phone: '+919876543210', password, description: 'Test profile' });
+  const signup = (name) => request('/auth/signup', { method: 'POST', body: profile(name) });
+  assert.equal((await request('/health')).status, 200);
+  assert.equal((await request('/dashboard')).status, 401);
+  assert.equal((await request('/auth/signup', { method: 'POST', body: profile('Blocked'), csrf: false })).status, 403);
+  const wrongOrigin = await request('/auth/login', { method: 'POST', body: profile('Blocked'), requestOrigin: 'https://evil.example.test' });
+  assert.equal(wrongOrigin.status, 403);
+  assert.equal(wrongOrigin.headers.get('access-control-allow-origin'), null);
+  const invalid = await request('/auth/signup', { method: 'POST', body: { ...profile('Invalid'), phone: '-' } });
+  assert.equal(invalid.status, 400);
+  assert.ok(invalid.payload.fields.phone);
+
+  const multipart = new FormData();
+  for (const [key, value] of Object.entries(profile('Orion'))) multipart.set(key, value);
+  const first = await request('/auth/signup', { method: 'POST', body: multipart });
+  const second = await signup('Vega');
+  assert.equal(first.status, 201);
+  assert.equal(second.status, 201);
+  assert.equal(first.headers.get('access-control-allow-origin'), origin);
+  assert.match(first.cookie, /HttpOnly/i);
+  assert.match(first.cookie, /SameSite=Lax/i);
+  assert.equal(first.payload.data.passwordHash, undefined);
+  assert.equal((await signup('Orion')).status, 409);
+  const firstCookie = first.cookie.split(';')[0];
+  const secondCookie = second.cookie.split(';')[0];
+  assert.deepEqual((await request('/dashboard', { cookie: firstCookie })).payload.data.totals, { events: 0, activeEvents: 0, registrations: 0 });
+
+  const stored = await Organization.findById(first.payload.data.id).select('+passwordHash');
+  assert.notEqual(stored.passwordHash, password);
+  assert.equal(await bcrypt.compare(password, stored.passwordHash), true);
+  assert.equal((await request('/auth/me', { cookie: firstCookie })).payload.data.email, 'orion@example.test');
+
+  const now = Date.now();
+  const day = 86400000;
+  async function seed(organization, slug, from, to, publishingStatus) {
+    const startsAt = new Date(now + day * from);
+    const event = await Event.create({
+      organization, name: slug, slug, mode: 'online', eventDate: startsAt, startsAt,
+      endsAt: new Date(now + day * to), publishingStatus, maxCapacity: 6,
+    });
+    const ticketCategory = await TicketCategory.create({ event: event._id, name: 'General', capacity: 6 });
+    await Registration.create({ event: event._id, ticketCategory: ticketCategory._id, registrationId: slug, participantName: slug });
+    return event;
+  }
+
+  await seed(stored._id, 'orion-upcoming', 1, 2, 'published');
+  await seed(stored._id, 'orion-past', -2, -1, 'published');
+  await seed(second.payload.data.id, 'vega-private', 1, 2, 'draft');
+  const dashboard = await request('/dashboard?organization=' + second.payload.data.id, { cookie: firstCookie });
+  assert.equal(dashboard.status, 200);
+  assert.deepEqual(dashboard.payload.data.totals, { events: 2, activeEvents: 1, registrations: 2 });
+  assert.deepEqual(dashboard.payload.data.upcomingEvents.map((event) => event.slug), ['orion-upcoming']);
+  assert.deepEqual(dashboard.payload.data.pastEvents.map((event) => event.slug), ['orion-past']);
+  assert.deepEqual(dashboard.payload.data.recentRegistrations.map((entry) => entry.eventName).sort(), ['orion-past', 'orion-upcoming']);
+  const secondDashboard = await request('/dashboard', { cookie: secondCookie });
+  assert.deepEqual(secondDashboard.payload.data.totals, { events: 1, activeEvents: 0, registrations: 1 });
+
+  const eventValues = {
+    name: 'Orion workshop', description: 'A hands-on workshop', category: 'Technology',
+    startsAt: new Date(now + day * 3).toISOString(), endsAt: new Date(now + day * 4).toISOString(),
+    mode: 'offline', venue: 'Main auditorium', organizerName: 'Orion', contactEmail: 'orion@example.test',
+  };
+  const eventForm = new FormData();
+  for (const [key, value] of Object.entries(eventValues)) eventForm.set(key, value);
+  const created = await request('/events', { method: 'POST', cookie: firstCookie, body: eventForm });
+  assert.equal(created.status, 201);
+  assert.equal(created.payload.data.publishingStatus, 'draft');
+  const eventPath = '/events/' + created.payload.data.id;
+  const filtered = await request('/events?status=draft&q=workshop', { cookie: firstCookie });
+  assert.deepEqual(filtered.payload.data.events.map((event) => event.id), [created.payload.data.id]);
+  assert.equal((await request(eventPath, { cookie: secondCookie })).status, 404);
+  assert.equal((await request(eventPath, { method: 'PATCH', cookie: secondCookie, body: eventValues })).status, 404);
+  assert.equal((await request(eventPath + '/cancel', { method: 'POST', cookie: secondCookie })).status, 404);
+  const updatedEvent = await request(eventPath, { method: 'PATCH', cookie: firstCookie, body: { ...eventValues, name: 'Updated Orion workshop' } });
+  assert.equal(updatedEvent.status, 200);
+  assert.equal(updatedEvent.payload.data.slug, created.payload.data.slug);
+  assert.equal(updatedEvent.payload.data.name, 'Updated Orion workshop');
+  const landingPath = eventPath + '/landing-page';
+  const landing = {
+    revision: 0, template: 'classic', heading: 'Welcome to Orion', description: 'Workshop landing page',
+    highlights: ['Hands-on sessions'],
+    theme: { primaryColor: '#2143ab', font: 'serif', surface: 'dark', heroAlignment: 'left' },
+    sections: [
+      { sectionId: 'venue', type: 'venue', heading: 'Venue', content: { address: 'Main auditorium' } },
+      { sectionId: 'about', type: 'about', heading: 'The workshop', content: { body: 'Bring a laptop.' } },
+    ],
+  };
+  assert.equal((await request(landingPath, { cookie: secondCookie })).status, 404);
+  assert.equal((await request(landingPath, { method: 'PATCH', cookie: secondCookie, body: landing })).status, 404);
+  const landingForm = new FormData();
+  landingForm.set('configuration', JSON.stringify(landing));
+  const savedLanding = await request(landingPath, { method: 'PATCH', cookie: firstCookie, body: landingForm });
+  assert.equal(savedLanding.status, 200);
+  assert.equal(savedLanding.payload.data.configuration.revision, 1);
+  const reopened = await request(landingPath, { cookie: firstCookie });
+  assert.deepEqual(reopened.payload.data.configuration.sections.map((section) => section.sectionId), ['venue', 'about']);
+  assert.equal(reopened.payload.data.configuration.heading, landing.heading);
+  assert.equal((await request(landingPath, { method: 'PATCH', cookie: firstCookie, body: landing })).status, 409);
+
+  const cancelled = await request(eventPath + '/cancel', { method: 'POST', cookie: firstCookie });
+  assert.equal(cancelled.payload.data.publishingStatus, 'cancelled');
+  assert.equal((await request(eventPath, { method: 'PATCH', cookie: firstCookie, body: eventValues })).status, 409);
+
+  const edit = { name: 'Updated Orion', phone: '+919876543211', description: 'New profile' };
+  assert.equal((await request('/organization/profile', { cookie: firstCookie, method: 'PATCH', body: { ...edit, organization: second.payload.data.id } })).status, 400);
+  const updated = await request('/organization/profile', { cookie: firstCookie, method: 'PATCH', body: edit });
+  assert.equal(updated.status, 200);
+  assert.equal(updated.payload.data.name, edit.name);
+  assert.equal((await request('/auth/me', { cookie: secondCookie })).payload.data.name, 'Vega');
+
+  const missing = await request('/auth/login', { method: 'POST', body: { email: 'unknown@example.test', password } });
+  const wrong = await request('/auth/login', { method: 'POST', body: { email: 'orion@example.test', password: 'wrong' } });
+  assert.equal(missing.status, 401);
+  assert.deepEqual(wrong.payload, missing.payload);
+  assert.equal((await request('/auth/logout', { method: 'POST', cookie: firstCookie })).status, 200);
+  assert.equal((await request('/auth/me', { cookie: firstCookie })).status, 401);
+  const login = await request('/auth/login', { method: 'POST', body: { email: 'orion@example.test', password } });
+  assert.equal(login.status, 200);
+  assert.equal((await request('/auth/me', { cookie: login.cookie.split(';')[0] })).status, 200);
+});

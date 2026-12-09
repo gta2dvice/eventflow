@@ -1,0 +1,208 @@
+import { useState } from 'react';
+import { ArrowLeft, CircleX, LayoutTemplate, Save } from 'lucide-react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { Badge, Button, Card, Field, Loading, Modal, Notice } from '../components/ui.jsx';
+import { LogoField } from '../components/LogoField.jsx';
+import { useAuth } from '../context/AuthContext.jsx';
+import { useToast } from '../context/ToastContext.jsx';
+import { useApiResource } from '../hooks/useApiResource.js';
+import { api, getError } from '../services/api.js';
+
+const mediaFields = [
+  { key: 'banner', removeKey: 'removeBanner', label: 'Event banner' },
+  { key: 'logo', removeKey: 'removeLogo', label: 'Event logo' },
+];
+const browserTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+
+function dateInput(value) {
+  if (!value) return '';
+  const date = new Date(value);
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}
+
+function initialValues(event, organization) {
+  return {
+    name: event?.name ?? '', description: event?.description ?? '', category: event?.category ?? '',
+    startsAt: dateInput(event?.startsAt), endsAt: dateInput(event?.endsAt),
+    mode: event?.mode ?? 'offline', venue: event?.venue ?? '',
+    organizerName: event?.organizer?.name ?? organization.name, organizerDetails: event?.organizer?.details ?? '',
+    contactEmail: event?.contact?.email ?? organization.email, contactPhone: event?.contact?.phone ?? organization.phone ?? '',
+  };
+}
+
+function EventForm({ event }) {
+  const { organization } = useAuth();
+  const toast = useToast();
+  const navigate = useNavigate();
+  const capability = useApiResource('/capabilities');
+  const [values, setValues] = useState(() => initialValues(event, organization));
+  const [files, setFiles] = useState({});
+  const [removed, setRemoved] = useState({});
+  const [errors, setErrors] = useState({});
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [cancelError, setCancelError] = useState('');
+  const cancelled = event?.publishingStatus === 'cancelled';
+
+  function change({ target }) {
+    setValues((previous) => {
+      const next = { ...previous, [target.name]: target.value };
+      if (target.name === 'mode') next.venue = '';
+      return next;
+    });
+    setErrors((previous) => ({ ...previous, [target.name]: undefined }));
+  }
+
+  function input(name) {
+    return { name, value: values[name], error: errors[name], onChange: change };
+  }
+
+  async function submit(formEvent) {
+    formEvent.preventDefault();
+    setMessage('');
+    setErrors({});
+    const startsAt = new Date(values.startsAt);
+    const endsAt = new Date(values.endsAt);
+    if (!Number.isFinite(startsAt.getTime()) || !Number.isFinite(endsAt.getTime()) || endsAt <= startsAt) {
+      setErrors({ endsAt: 'Enter a valid end time after the start time.' });
+      return;
+    }
+
+    const payload = new FormData();
+    const datesChanged = !event || values.startsAt !== dateInput(event.startsAt) || values.endsAt !== dateInput(event.endsAt);
+    const timeZone = datesChanged ? browserTimeZone : event.timeZone ?? browserTimeZone;
+    const fields = {
+      ...values, startsAt: startsAt.toISOString(), endsAt: endsAt.toISOString(), timeZone,
+    };
+    if (event && !datesChanged) {
+      fields.startsAt = event.startsAt;
+      fields.endsAt = event.endsAt;
+    }
+    for (const [key, value] of Object.entries(fields)) payload.set(key, value);
+    for (const { key, removeKey } of mediaFields) {
+      if (files[key]) payload.set(key, files[key]);
+      if (removed[key]) payload.set(removeKey, 'true');
+    }
+
+    setBusy(true);
+    try {
+      if (event) await api.patch(`/events/${event.id}`, payload);
+      else await api.post('/events', payload);
+      toast(event ? 'Event updated.' : 'Event draft created.');
+      navigate('/events');
+    } catch (error) {
+      const failure = getError(error);
+      setMessage(failure.message);
+      setErrors(failure.fields);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function cancelEvent() {
+    setBusy(true);
+    setCancelError('');
+    try {
+      await api.post(`/events/${event.id}/cancel`);
+      toast('Event cancelled.');
+      navigate('/events');
+    } catch (error) {
+      setCancelError(getError(error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <Button to="/events" variant="ghost" className="mb-3"><ArrowLeft size={16} /> My Events</Button>
+      <div className="page-heading">
+        <div><h1>{event ? 'Manage event' : 'Create event'}</h1><p>{event ? event.name : 'Enter the details for your event draft.'}</p></div>
+        {event && <div className="flex flex-wrap items-center gap-2">
+          <Badge tone={event.publishingStatus === 'draft' ? 'indigo' : 'neutral'}>{event.publishingStatus}</Badge>
+          <Button to={`/events/${event.id}/landing-page`} variant="secondary"><LayoutTemplate size={17} /> Landing page</Button>
+        </div>}
+      </div>
+      {cancelled && <Notice>This event has been cancelled. Its details are read-only.</Notice>}
+      {message && <Notice error>{message}</Notice>}
+      <form onSubmit={submit}>
+        <fieldset className="event-form" disabled={cancelled || busy}>
+          <Card className="settings-card">
+            <div className="section-heading"><h2>Event details</h2></div>
+            <div className="form-stack">
+              <div className="form-grid">
+                <Field label="Event name" required minLength={2} maxLength={160} {...input('name')} />
+                <Field label="Category" required maxLength={100} placeholder="e.g. Workshop" {...input('category')} />
+              </div>
+              <Field label="Description" multiline rows={4} required maxLength={5000} {...input('description')} />
+              <p className="field-hint">Times are shown in your current time zone ({browserTimeZone}).</p>
+              <div className="form-grid">
+                <Field label="Starts" type="datetime-local" required {...input('startsAt')} />
+                <Field label="Ends" type="datetime-local" required {...input('endsAt')} />
+                <Field label="Event format" as="select" {...input('mode')}><option value="offline">In person</option><option value="online">Online</option></Field>
+                <Field label={values.mode === 'offline' ? 'Venue' : 'Meeting link'} type={values.mode === 'offline' ? 'text' : 'url'}
+                  required={values.mode === 'offline'} maxLength={500} {...input('venue')} />
+              </div>
+            </div>
+          </Card>
+          <Card className="settings-card">
+            <div className="section-heading"><h2>Organizer and contact</h2></div>
+            <div className="form-stack">
+              <Field label="Organizer name" required maxLength={120} {...input('organizerName')} />
+              <Field label="Organizer details" multiline rows={2} maxLength={1000} {...input('organizerDetails')} />
+              <div className="form-grid">
+                <Field label="Contact email" type="email" required maxLength={254} {...input('contactEmail')} />
+                <Field label="Contact phone" type="tel" maxLength={25} {...input('contactPhone')} />
+              </div>
+            </div>
+          </Card>
+          <Card className="settings-card">
+            <div className="section-heading"><h2>Event images</h2></div>
+            <div className="form-stack">
+              {mediaFields.map(({ key, label }) => (
+                <div key={key}>
+                  <LogoField label={label} logo={files[key]} currentUrl={removed[key] ? null : event?.[key + 'Url']}
+                    onChange={(file) => { setFiles((previous) => ({ ...previous, [key]: file })); setRemoved((previous) => ({ ...previous, [key]: false })); }}
+                    disabled={capability.loading} unavailable={capability.data?.logoUpload === false} error={errors[key]} />
+                  {event?.[key + 'Url'] && !files[key] && !cancelled && <button type="button" className="text-action mt-2"
+                    onClick={() => setRemoved((previous) => ({ ...previous, [key]: !previous[key] }))}>
+                    {removed[key] ? 'Keep' : 'Remove'} current {key}
+                  </button>}
+                </div>
+              ))}
+            </div>
+          </Card>
+        </fieldset>
+        {!cancelled && (
+          <div className="event-form-actions">
+            {event && <Button variant="secondary" disabled={busy} onClick={() => { setCancelError(''); setConfirming(true); }}><CircleX size={17} /> Cancel event</Button>}
+            <Button type="submit" loading={busy}><Save size={17} /> {event ? 'Save changes' : 'Save draft'}</Button>
+          </div>
+        )}
+      </form>
+      {confirming && (
+        <Modal title="Cancel this event?" onClose={() => { if (!busy) setConfirming(false); }}>
+          <p className="muted">Cancellation closes registrations and makes the event read-only.</p>
+          {cancelError && <Notice error>{cancelError}</Notice>}
+          <div className="modal-actions">
+            <Button variant="secondary" disabled={busy} onClick={() => setConfirming(false)}>Keep event</Button>
+            <Button loading={busy} onClick={cancelEvent}>Confirm cancellation</Button>
+          </div>
+        </Modal>
+      )}
+    </>
+  );
+}
+
+function ExistingEvent({ eventId }) {
+  const { data, loading, error, retry } = useApiResource(`/events/${eventId}`);
+  if (loading) return <Loading label="Loading event." />;
+  if (error) return <div className="dashboard-error"><Notice error>{error}</Notice><Button variant="secondary" onClick={retry}>Try again</Button><Button to="/events" variant="ghost">Back to My Events</Button></div>;
+  return <EventForm event={data} />;
+}
+
+export function EventFormPage() {
+  const { eventId } = useParams();
+  return eventId ? <ExistingEvent key={eventId} eventId={eventId} /> : <EventForm />;
+}
