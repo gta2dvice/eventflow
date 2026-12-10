@@ -1,4 +1,4 @@
-import { StrictMode, useEffect } from 'react';
+import { lazy, StrictMode, Suspense, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext.jsx';
@@ -9,6 +9,8 @@ import { WorkspaceLayout } from './layouts/WorkspaceLayout.jsx';
 import { Dashboard } from './pages/Dashboard.jsx';
 import { Events } from './pages/Events.jsx';
 import { EventFormPage } from './pages/EventFormPage.jsx';
+import { Participants } from './pages/Participants.jsx';
+import { Loading } from './components/ui.jsx';
 import { Home } from './pages/Home.jsx';
 import { Login } from './pages/Login.jsx';
 import { LandingEditor } from './pages/LandingEditor.jsx';
@@ -18,8 +20,10 @@ import { Publishing } from './pages/Publishing.jsx';
 import { PublicEvent } from './pages/PublicEvent.jsx';
 import { Settings } from './pages/Settings.jsx';
 import { SignUp } from './pages/SignUp.jsx';
-import { NotFound, PendingModule } from './pages/StatusPages.jsx';
+import { NotFound } from './pages/StatusPages.jsx';
 import './styles.css';
+
+const EventOverview = lazy(() => import('./pages/EventOverview.jsx'));
 
 function App() {
   const { pathname } = useLocation();
@@ -43,12 +47,14 @@ function App() {
             <Route path="/settings" element={<Settings />} />
             <Route path="/events" element={<Events />} />
             <Route path="/events/new" element={<EventFormPage />} />
+            <Route path="/events/:eventId" element={<Suspense fallback={<Loading label="Loading event overview." />}><EventOverview /></Suspense>} />
+            <Route path="/events/:eventId/participants" element={<Participants />} />
             <Route path="/events/:eventId/edit" element={<EventFormPage />} />
             <Route path="/events/:eventId/landing-page" element={<LandingEditor />} />
             <Route path="/events/:eventId/registration-form" element={<RegistrationFormEditor />} />
             <Route path="/events/:eventId/tickets" element={<TicketCategories />} />
             <Route path="/events/:eventId/publishing" element={<Publishing />} />
-            <Route path="/participants" element={<PendingModule page="participants" />} />
+            <Route path="/participants" element={<Events participantsOnly />} />
           </Route>
         </Route>
         <Route path="*" element={<NotFound />} />

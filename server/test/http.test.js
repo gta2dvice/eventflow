@@ -56,6 +56,9 @@ test('HTTP middleware handles security headers, validation and unavailable servi
     assert.equal((await request(app, builder, { method: 'PATCH', headers: protectedHeaders, body: '{}' })).status, 401);
   }
   const phaseThree = '/events/000000000000000000000000';
+  for (const route of ['analytics', 'participants', 'participants/EF-example', 'participants/export.csv']) {
+    assert.equal((await request(app, `${phaseThree}/${route}`)).status, 401);
+  }
   for (const [method, route] of [['GET', 'tickets'], ['POST', 'tickets'], ['PATCH', 'tickets/000000000000000000000001'],
     ['DELETE', 'tickets/000000000000000000000001'], ['PATCH', 'registration-settings'], ['GET', 'publishing'], ['PATCH', 'publishing']]) {
     assert.equal((await request(app, `${phaseThree}/${route}`, { method, headers: protectedHeaders })).status, 401);

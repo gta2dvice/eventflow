@@ -13,7 +13,7 @@ api.interceptors.request.use((request) => {
   return request;
 });
 
-api.interceptors.response.use((response) => response.data.data, (error) => {
+api.interceptors.response.use((response) => response.config.responseType === 'blob' ? response.data : response.data.data, (error) => {
   if (error.response?.status === 401 && error.config?.url !== '/auth/login') {
     window.dispatchEvent(new Event('eventflow:unauthorized'));
   }

@@ -3,6 +3,7 @@ import { rateLimit } from 'express-rate-limit';
 import mongoose from 'mongoose';
 import { dashboard } from '../controllers/dashboard.js';
 import { eventController } from '../controllers/events.js';
+import { eventParticipantsController } from '../controllers/eventParticipants.js';
 import { landingPageController } from '../controllers/landingPage.js';
 import { organizationController } from '../controllers/organization.js';
 import { registrationFormController } from '../controllers/registrationForm.js';
@@ -46,6 +47,10 @@ export function apiRoutes(services) {
   router.get('/events/:eventId', signedIn, events.current);
   router.patch('/events/:eventId', signedIn, eventWrites, eventImageUpload, events.update);
   router.post('/events/:eventId/cancel', signedIn, eventWrites, events.cancel);
+  router.get('/events/:eventId/analytics', signedIn, eventParticipantsController.analytics);
+  router.get('/events/:eventId/participants', signedIn, eventParticipantsController.list);
+  router.get('/events/:eventId/participants/export.csv', signedIn, eventParticipantsController.exportCsv);
+  router.get('/events/:eventId/participants/:registrationId', signedIn, eventParticipantsController.details);
   router.get('/events/:eventId/landing-page', signedIn, landingPage.current);
   router.patch('/events/:eventId/landing-page', signedIn, eventWrites, landingPageUpload, landingPage.update);
   router.get('/events/:eventId/registration-form', signedIn, registrationFormController.current);

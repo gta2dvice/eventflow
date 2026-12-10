@@ -10,9 +10,10 @@ export function EventStatuses({ publishingStatus, registrationState }) {
 }
 
 export function EventLinks({ id, current }) {
-  const links = [['edit', 'Event details'], ['landing-page', 'Landing page'], ['registration-form', 'Registration form'], ['tickets', 'Tickets'], ['publishing', 'Publishing']];
+  const links = [['', 'Overview'], ['participants', 'Participants'], ['edit', 'Event details'], ['landing-page', 'Landing page'],
+    ['registration-form', 'Registration form'], ['tickets', 'Tickets'], ['publishing', 'Publishing']];
   return <nav className="mb-4 flex flex-wrap gap-1" aria-label="Event settings">
-    {links.map(([route, label]) => <Button key={route} to={`/events/${id}/${route}`} aria-current={route === current ? 'page' : undefined}
+    {links.map(([route, label]) => <Button key={route} to={`/events/${id}${route ? `/${route}` : ''}`} aria-current={route === current ? 'page' : undefined}
       variant={route === current ? 'secondary' : 'ghost'}>{label}</Button>)}
   </nav>;
 }

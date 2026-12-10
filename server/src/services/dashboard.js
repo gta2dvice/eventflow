@@ -31,7 +31,7 @@ export async function getDashboard(organizationId, now = new Date()) {
       { $unwind: '$registrations' },
       { $sort: { 'registrations.registeredAt': -1, 'registrations._id': -1 } },
       { $limit: previewLimit },
-      { $replaceWith: { $mergeObjects: ['$registrations', { eventName: '$name' }] } },
+      { $replaceWith: { $mergeObjects: ['$registrations', { eventName: '$name', eventId: '$_id' }] } },
     ]),
     Event.aggregate([
       { $match: owned },

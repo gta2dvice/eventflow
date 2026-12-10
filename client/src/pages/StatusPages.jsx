@@ -1,23 +1,6 @@
-import { ArrowLeft, MapPinOff, UsersRound } from 'lucide-react';
-import { Badge, Brand, Button, Card, EmptyState } from '../components/ui.jsx';
+import { ArrowLeft, MapPinOff } from 'lucide-react';
+import { Badge, Brand, Button } from '../components/ui.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
-
-const modules = {
-  participants: { title: 'Participants', Icon: UsersRound, detail: 'Participant search, filters and CSV export are scheduled for a future phase.' },
-};
-
-export function PendingModule({ page }) {
-  const { title, Icon, detail } = modules[page];
-  return (
-    <>
-      <div className="page-heading"><div><h1>{title}</h1><p>{detail}</p></div><Badge tone="indigo">Pending implementation</Badge></div>
-      <Card className="pending-card">
-        <EmptyState icon={Icon} title={title} />
-        <Button to="/dashboard" variant="secondary"><ArrowLeft size={16} /> Back to dashboard</Button>
-      </Card>
-    </>
-  );
-}
 
 export function NotFound() {
   const { organization } = useAuth();

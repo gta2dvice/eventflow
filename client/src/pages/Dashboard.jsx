@@ -54,7 +54,9 @@ function RecentRegistrations({ entries }) {
               <div className="record-text">
                 <strong>{entry.participantName || entry.participantEmail || entry.registrationId}</strong><small>{entry.eventName} · {entry.registrationId}</small>
               </div>
-              <span className="record-date">{formatDate(entry.registeredAt)}</span>
+              <div className="flex flex-wrap items-center gap-2"><span className="record-date">{formatDate(entry.registeredAt)}</span>
+                <Button variant="ghost" to={`/events/${entry.eventId}/participants?q=${encodeURIComponent(entry.registrationId)}`} aria-label={`Find registration ${entry.registrationId}`}>View</Button>
+              </div>
             </li>
           ))}
         </ul>

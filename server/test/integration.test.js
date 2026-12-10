@@ -40,7 +40,8 @@ test('organization lifecycle, cookie revocation, validation and tenant-scoped da
     if (cookie) headers.Cookie = cookie;
     if (body && !(body instanceof FormData)) headers['Content-Type'] = 'application/json';
     const response = await fetch(base + path, { method, headers, body: body instanceof FormData ? body : JSON.stringify(body) });
-    return { status: response.status, payload: await response.json(), cookie: response.headers.get('set-cookie'), headers: response.headers };
+    const payload = response.headers.get('content-type')?.startsWith('text/csv') ? await response.text() : await response.json();
+    return { status: response.status, payload, cookie: response.headers.get('set-cookie'), headers: response.headers };
   }
 
   const profile = (name) => ({ name, email: name.toLowerCase() + '@example.test', phone: '+919876543210', password, description: 'Test profile' });
@@ -193,7 +194,39 @@ test('organization lifecycle, cookie revocation, validation and tenant-scoped da
   assert.equal((await request('/dashboard', { cookie: firstCookie })).payload.data.totals.activeEvents, 2);
   await Registration.insertMany([1, 2].map((entry) => ({
     event: created.payload.data.id, ticketCategory: generalId, registrationId: `phase3-${suffix}-${entry}`,
+    participantName: entry === 1 ? '=Héloïse' : 'Sam', registeredAt: new Date(now - day * entry),
+    fieldSnapshot: [{ fieldId: entry === 1 ? 'old-question' : 'new-question', label: 'Previous choices', type: 'checkbox', options: ['A,B', 'C'] }],
+    responses: { [entry === 1 ? 'old-question' : 'new-question']: ['A,B', 'C'] },
   })));
+  const participantsPath = eventPath + '/participants';
+  const firstRegistration = `phase3-${suffix}-1`;
+  const dateFilter = new Date(now - day).toISOString().slice(0, 10);
+  const results = await request(`${participantsPath}?ticket=${generalId}&from=${dateFilter}&to=${dateFilter}&q=Héloïse&limit=1`, { cookie: firstCookie });
+  assert.equal(results.status, 200);
+  assert.equal(results.payload.data.total, 1);
+  assert.equal(results.payload.data.participants[0].registrationId, firstRegistration);
+  const nextPage = await request(`${participantsPath}?page=2&limit=1&sort=newest`, { cookie: firstCookie });
+  assert.equal(nextPage.payload.data.total, 2);
+  assert.equal(nextPage.payload.data.participants[0].name, 'Sam');
+  const detail = await request(`${participantsPath}/${firstRegistration}`, { cookie: firstCookie });
+  assert.deepEqual(detail.payload.data.answers, [{ fieldId: 'old-question', label: 'Previous choices', type: 'checkbox', value: ['A,B', 'C'] }]);
+  assert.equal((await request(`${participantsPath}/orion-upcoming`, { cookie: firstCookie })).status, 404);
+  const exported = await request(`${participantsPath}/export.csv?q=Héloïse`, { cookie: firstCookie });
+  assert.equal(exported.status, 200);
+  assert.match(exported.headers.get('content-disposition'), /-participants\.csv/);
+  assert.match(exported.payload, /Previous choices \[old-question\]/);
+  assert.match(exported.payload, /"'=Héloïse"/);
+  assert.doesNotMatch(exported.payload, /new-question|Sam/);
+  const exportAll = await request(`${participantsPath}/export.csv`, { cookie: firstCookie });
+  assert.match(exportAll.payload, /old-question/);
+  assert.match(exportAll.payload, /new-question/);
+  for (const path of [participantsPath, `${participantsPath}/${firstRegistration}`, `${participantsPath}/export.csv`, `${eventPath}/analytics`]) {
+    assert.equal((await request(path, { cookie: secondCookie })).status, 404);
+  }
+  const overview = await request(`${eventPath}/analytics`, { cookie: firstCookie });
+  assert.deepEqual(overview.payload.data.totals, { registrations: 2, capacity: 3, remaining: 1, utilization: 66.7 });
+  assert.equal(overview.payload.data.byTicket[0].count, 2);
+  assert.equal(overview.payload.data.trend.reduce((total, { count }) => total + count, 0), 2);
   assert.equal((await request(publicPath)).payload.data.tickets[0].remaining, 1);
   assert.equal((await manage(`${ticketPath}/${generalId}`, 'PATCH', { name: 'General', capacity: 1 })).status, 409);
   assert.equal((await manage(settingsPath, 'PATCH', { ...settings, maxCapacity: 1 })).status, 409);
@@ -247,6 +280,13 @@ test('organization lifecycle, cookie revocation, validation and tenant-scoped da
   const cancelled = await request(eventPath + '/cancel', { method: 'POST', cookie: firstCookie });
   assert.equal(cancelled.payload.data.publishingStatus, 'cancelled');
   assert.equal((await request(publicPath)).status, 404);
+  assert.equal((await request(`${participantsPath}/${firstRegistration}`, { cookie: firstCookie })).status, 200);
+  if (topology.setName || topology.msg === 'isdbgrid') {
+    const blocked = await request(`${publicPath}/registrations`, { method: 'POST', body: {
+      ticketId: generalId, formToken: publicEvent.payload.data.formToken, requestKey: randomUUID(), responses: { email: 'cancelled@example.test' },
+    } });
+    assert.equal(blocked.status, 404);
+  }
   assert.equal((await request(eventPath, { method: 'PATCH', cookie: firstCookie, body: eventValues })).status, 409);
   assert.equal((await saveForm({ ...registrationForm, revision: 1 })).status, 409);
 

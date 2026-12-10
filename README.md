@@ -1,6 +1,6 @@
 # EventFlow
 
-EventFlow is a multi-tenant event workspace built for the Addon Shareware full-stack hiring assignment. Organizations can create events, build landing pages and forms, manage free tickets, and publish public event websites.
+EventFlow is a multi-tenant event workspace built for the Addon Shareware full-stack hiring assignment. Organizations can build and publish event websites, accept registrations, and review and export participant records.
 
 ## Run locally
 
@@ -126,6 +126,21 @@ Participant submissions require **MongoDB Atlas or a replica set** with transact
 
 The public response includes explicit fields for the published landing page and ticket availability. Add public contact information in the landing page's Contact section. The account profile, private meeting link, Cloudinary asset IDs and form revisions stay private.
 
+### Participant management and analytics
+
+Choose **Participants** from an event or use **Participants** in the workspace navigation to select an event. Search by name, email, phone or registration ID, filter by ticket category and inclusive UTC registration dates, and sort by registration time. Pagination and the matching count come from MongoDB. **View details** shows contact and email delivery status and the answers as originally submitted, using the saved question labels. Committed registrations show as confirmed. Older records without an email delivery status show **Not recorded**. Cancelled events remain available to the organizer for reviewing and exporting their existing registrations.
+
+Open **Overview** on the event to review its registration total, configured capacity, bookable seats, capacity utilization, registrations by ticket, and recent participants. The Recharts line chart shows the last 30 UTC calendar days. Utilization divides actual registration records by the event limit. Available seats include both the remaining event capacity and inventory in active ticket categories. The organization dashboard aggregates actual registration records from all owned events and links to their participant records.
+
+Choose **All participants** or **Current filtered results**, then select **Export CSV**. Filtered exports include every matching result across all pages. The UTF-8 CSV uses each historical question's stable ID in its column, with the most recent available label in the exported records. Multiple checkbox choices are encoded as JSON arrays. Text that spreadsheets could interpret as a formula is prefixed with an apostrophe. Files are named `<event-slug>-participants.csv`.
+
+| Method | Authenticated endpoint | Purpose |
+| --- | --- | --- |
+| GET | `/api/events/:eventId/participants` | Filter using `q`, `ticket`, `from`, `to` and `sort` (`newest` or `oldest`). Paginate using `page` and `limit` (25 by default, up to 100) |
+| GET | `/api/events/:eventId/participants/:registrationId` | Return one registration with its historical answers |
+| GET | `/api/events/:eventId/analytics` | Return registration totals, inventory, ticket counts, trends and recent records |
+| GET | `/api/events/:eventId/participants/export.csv` | Stream all matching records using the same filters and sort |
+
 ## Data model
 
 ```mermaid
@@ -157,7 +172,7 @@ Registration increments both event and ticket version keys (`__v`) in the seat r
 npm test
 ```
 
-The suite covers request protection, ticket and event limits, publishing, form validation, registration retries, and confirmation handling. The MongoDB integration test exercises live ticket changes, publication, the dashboard, and concurrent attempts to reserve the final seat. It is skipped without `TEST_MONGODB_URI`. Use a development replica set or Atlas test cluster to exercise the transaction. The test creates and drops a randomly named test database. Use a database user permitted to perform those operations. SMTP delivery through a live relay requires a separate check with your configured sender and a test recipient.
+The suite covers request protection, ticket and event limits, publishing, form validation, registration retries, confirmation handling, participant query filters, analytics, historical answers, CSV escaping and formula protection. The MongoDB integration test also exercises organizer isolation, participant listing and exports, cancellation, and concurrent attempts to reserve the final seat. It is skipped without `TEST_MONGODB_URI`. Use a development replica set or Atlas test cluster to exercise the transaction. The test creates and drops a randomly named test database. Use a database user permitted to perform those operations. SMTP delivery through a live relay requires a separate check with your configured sender and a test recipient.
 
 ## Scope and assumptions
 
@@ -167,7 +182,6 @@ The suite covers request protection, ticket and event limits, publishing, form v
 - The landing page builder supports an editable hero, seven section types, appearance controls, live preview and per-event saves.
 - The registration form builder supports nine field types, required questions, ordered choices, participant-detail mapping and an interactive preview.
 - Phase 3 includes free ticket inventory, event-wide limits and registration windows, publishing, and the public event page with dynamic form validation.
-- Phase 4 includes participant submissions, transactional seat reservation, registration receipts and optional SMTP confirmations.
-- Pending modules include participant management, CSV export, and platform administration.
+- Phase 4 includes participant registration and confirmation, participant management, event analytics, and CSV export.
 - No demo credentials are bundled. Create an organization after configuring MongoDB.
 - A local development deployment uses one API process and a local Vite proxy. Logo upload and SMTP verification require service credentials.
