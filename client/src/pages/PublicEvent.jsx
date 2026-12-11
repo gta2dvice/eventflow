@@ -99,6 +99,7 @@ function RegistrationSection({ fields, tickets, registration, formToken, slug, o
       <strong>Registration confirmed</strong>
       <p>{receipt.eventName} · {receipt.ticketName}</p>
       <p>Registration ID <strong>{receipt.registrationId}</strong></p>
+      {receipt.ticketPath && <a href={receipt.ticketPath}>Open your event ticket</a>}
       <p>{confirmationMessages[receipt.confirmationStatus]}</p>
     </Notice> : <>
       <p className="lp-copy" role="status">{status[state]}</p>

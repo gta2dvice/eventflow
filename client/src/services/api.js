@@ -21,8 +21,12 @@ api.interceptors.response.use((response) => response.config.responseType === 'bl
 });
 
 export function getError(error) {
+  const status = error.response?.status;
+  const fallback = [502, 503, 504].includes(status)
+    ? 'The EventFlow API is unavailable. Check that the backend is running and connected to MongoDB.'
+    : 'Could not reach EventFlow. Try again in a moment.';
   return {
-    message: error.response?.data?.message || 'Could not reach EventFlow. Try again in a moment.',
+    message: error.response?.data?.message || fallback,
     fields: error.response?.data?.fields || {},
   };
 }

@@ -2,6 +2,9 @@
   "name": "server",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": "22.x"
+  },
   "scripts": {
     "dev": "node --watch src/index.js",
     "start": "node src/index.js",
@@ -19,6 +22,8 @@
     "mongoose": "^8.24.0",
     "multer": "^2.3.0",
     "nodemailer": "^8.0.4",
+    "pdfkit": "^0.21.0",
+    "qrcode": "^1.5.4",
     "zod": "^4.4.3"
   }
 }

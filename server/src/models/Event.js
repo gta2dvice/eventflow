@@ -9,6 +9,12 @@ const sectionSchema = new Schema({
 }, { _id: false });
 
 const eventSchema = new Schema({
+  attendanceEnabled: { type: Boolean, default: false },
+  checkInStartsAt: Date,
+  checkInEndsAt: Date,
+  certificatesEnabled: { type: Boolean, default: false },
+  certificateTitle: { type: String, maxlength: 120 },
+  publicCertificateNames: { type: Boolean, default: false },
   organization: { type: Schema.Types.ObjectId, ref: 'Organization', required: true, immutable: true },
   name: { type: String, trim: true, required: true, maxlength: 160 },
   slug: { type: String, lowercase: true, trim: true, required: true, unique: true, maxlength: 180, match: /^[a-z0-9]+(?:-[a-z0-9]+)*$/ },

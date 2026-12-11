@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import mongoose from 'mongoose';
+import { newTicket } from './ticketCredentials.js';
 import { validateRegistrationAnswers } from '../../../shared/registrationForm.mjs';
 import { Event } from '../models/Event.js';
 import { Registration } from '../models/Registration.js';
@@ -26,6 +27,7 @@ function participantDetails(fields, answers) {
 
 function receipt(registration, ticketName, eventName) {
   return { registrationId: registration.registrationId, registeredAt: registration.registeredAt, ticketName, eventName,
+    ticketPath: registration.ticketToken ? '/ticket/' + registration.ticketToken : undefined,
     confirmationStatus: registration.confirmationStatus };
 }
 
@@ -36,7 +38,7 @@ async function saveRegistration(slug, input, emailEnabled, session) {
 
   const requestHash = submissionHash(input);
   const previous = await Registration.findOne({ event: event._id, requestKey: input.requestKey })
-    .select('registrationId registeredAt confirmationStatus ticketCategory +requestHash').session(session).lean();
+    .select('registrationId registeredAt confirmationStatus ticketCategory +requestHash +ticketToken').session(session).lean();
   if (previous) {
     if (previous.requestHash !== requestHash) throw new ApiError(409, 'This request already saved a registration. Retry with the original answers to recover the receipt.');
     const ticket = await TicketCategory.findOne({ _id: previous.ticketCategory, event: event._id }).select('name').session(session).lean();
@@ -77,7 +79,7 @@ async function saveRegistration(slug, input, emailEnabled, session) {
   const confirmationStatus = participant.participantEmail ? (emailEnabled ? 'pending' : 'unavailable') : 'not-requested';
   const [registration] = await Registration.create([{
     event: event._id, ticketCategory: ticket.id, registrationId: `EF-${randomBytes(12).toString('hex').toUpperCase()}`,
-    requestKey: input.requestKey, requestHash, fieldSnapshot: fields, responses: new Map(Object.entries(answers)),
+    ...newTicket(), requestKey: input.requestKey, requestHash, fieldSnapshot: fields, responses: new Map(Object.entries(answers)),
     ...participant, confirmationStatus,
   }], { session });
   return { registration, eventName: event.name, ticketName: ticket.name, created: true };
@@ -98,7 +100,7 @@ export async function registerParticipant(slug, input, email) {
   if (created && registration.confirmationStatus === 'pending') {
     try {
       const mail = await email.sendConfirmation({ to: registration.participantEmail, participantName: registration.participantName,
-        registrationId: registration.registrationId, eventName, ticketName });
+        registrationId: registration.registrationId, ticketToken: registration.ticketToken, eventName, ticketName });
       registration.confirmationStatus = mail.accepted?.length ? 'sent' : 'failed';
     } catch {
       registration.confirmationStatus = 'failed';

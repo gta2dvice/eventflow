@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "workspaces": ["client", "server"],
-  "engines": { "node": ">=22.12.0" },
+  "engines": { "node": "22.x" },
   "scripts": {
     "dev": "concurrently -k -n API,WEB \"npm run dev:server\" \"npm run dev:client\"",
     "dev:server": "npm run dev -w server",
@@ -11,7 +11,11 @@
     "build": "npm run build -w client",
     "start": "npm start -w server",
     "db:diagnose": "node server/scripts/diagnose-database.js",
-    "test": "npm test -w server"
+    "test": "npm test -w server",
+    "test:e2e": "playwright test",
+    "seed:demo": "node server/scripts/seed-demo.js",
+    "release:check": "node eventflow-release-check.mjs",
+    "test:e2e:report": "playwright show-report"
   },
-  "devDependencies": { "concurrently": "^9.2.1" }
+  "devDependencies": { "@playwright/test": "1.56.1", "concurrently": "^9.2.1" }
 }

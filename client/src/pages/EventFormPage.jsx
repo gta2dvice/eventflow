@@ -8,7 +8,7 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { useApiResource } from '../hooks/useApiResource.js';
 import { api, getError } from '../services/api.js';
-import { dateTimeInput as dateInput } from '../utils/format.js';
+import { eventDateParts, eventInstant } from '../utils/eventDateTime.js';
 
 const mediaFields = [
   { key: 'banner', removeKey: 'removeBanner', label: 'Event banner' },
@@ -17,9 +17,11 @@ const mediaFields = [
 const browserTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 
 function initialValues(event, organization) {
+  const start = eventDateParts(event?.startsAt, '09:00');
+  const end = eventDateParts(event?.endsAt, '10:00');
   return {
     name: event?.name ?? '', description: event?.description ?? '', category: event?.category ?? '',
-    startsAt: dateInput(event?.startsAt), endsAt: dateInput(event?.endsAt),
+    startDate: start.date, startTime: start.time, endDate: end.date, endTime: end.time,
     mode: event?.mode ?? 'offline', venue: event?.venue ?? '',
     organizerName: event?.organizer?.name ?? organization.name, organizerDetails: event?.organizer?.details ?? '',
     contactEmail: event?.contact?.email ?? organization.email, contactPhone: event?.contact?.phone ?? organization.phone ?? '',
@@ -45,9 +47,13 @@ function EventForm({ event }) {
     setValues((previous) => {
       const next = { ...previous, [target.name]: target.value };
       if (target.name === 'mode') next.venue = '';
+      if (target.name === 'startDate' && (!previous.endDate || previous.endDate === previous.startDate)) next.endDate = target.value;
       return next;
     });
-    setErrors((previous) => ({ ...previous, [target.name]: undefined }));
+    setErrors((previous) => ({ ...previous, [target.name]: undefined,
+      ...(target.name.startsWith('start') && { startsAt: undefined, endsAt: undefined }),
+      ...(target.name.startsWith('end') && { endsAt: undefined }),
+    }));
   }
 
   function input(name) {
@@ -58,23 +64,25 @@ function EventForm({ event }) {
     formEvent.preventDefault();
     setMessage('');
     setErrors({});
-    const startsAt = new Date(values.startsAt);
-    const endsAt = new Date(values.endsAt);
-    if (!Number.isFinite(startsAt.getTime()) || !Number.isFinite(endsAt.getTime()) || endsAt <= startsAt) {
+    const { startDate, startTime, endDate, endTime, ...details } = values;
+    const startsAt = eventInstant(startDate, startTime, event?.startsAt);
+    const endsAt = eventInstant(endDate, endTime, event?.endsAt);
+    if (!startsAt || !endsAt) {
+      setErrors({ startsAt: !startsAt ? 'Enter a valid start date and time.' : undefined,
+        endsAt: !endsAt ? 'Enter a valid end date and time.' : undefined });
+      return;
+    }
+    if (Date.parse(endsAt) <= Date.parse(startsAt)) {
       setErrors({ endsAt: 'Enter a valid end time after the start time.' });
       return;
     }
 
     const payload = new FormData();
-    const datesChanged = !event || values.startsAt !== dateInput(event.startsAt) || values.endsAt !== dateInput(event.endsAt);
+    const datesChanged = !event || startsAt !== event.startsAt || endsAt !== event.endsAt;
     const timeZone = datesChanged ? browserTimeZone : event.timeZone ?? browserTimeZone;
     const fields = {
-      ...values, startsAt: startsAt.toISOString(), endsAt: endsAt.toISOString(), timeZone,
+      ...details, startsAt, endsAt, timeZone,
     };
-    if (event && !datesChanged) {
-      fields.startsAt = event.startsAt;
-      fields.endsAt = event.endsAt;
-    }
     for (const [key, value] of Object.entries(fields)) payload.set(key, value);
     for (const { key, removeKey } of mediaFields) {
       if (files[key]) payload.set(key, files[key]);
@@ -132,8 +140,10 @@ function EventForm({ event }) {
               <Field label="Description" multiline rows={4} required maxLength={5000} {...input('description')} />
               <p className="field-hint">Times are shown in your current time zone ({browserTimeZone}).</p>
               <div className="form-grid">
-                <Field label="Starts" type="datetime-local" required {...input('startsAt')} />
-                <Field label="Ends" type="datetime-local" required {...input('endsAt')} />
+                <Field label="Start date" type="date" required {...input('startDate')} />
+                <Field label="Start time" type="time" required {...input('startTime')} error={errors.startsAt} />
+                <Field label="End date" type="date" required min={values.startDate || undefined} {...input('endDate')} />
+                <Field label="End time" type="time" required {...input('endTime')} error={errors.endsAt} />
                 <Field label="Event format" as="select" {...input('mode')}><option value="offline">In person</option><option value="online">Online</option></Field>
                 <Field label={values.mode === 'offline' ? 'Venue' : 'Meeting link'} type={values.mode === 'offline' ? 'text' : 'url'}
                   required={values.mode === 'offline'} maxLength={500} {...input('venue')} />

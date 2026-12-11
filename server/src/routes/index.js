@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import * as attendance from '../controllers/attendance.js';
 import { rateLimit } from 'express-rate-limit';
 import mongoose from 'mongoose';
 import { dashboard } from '../controllers/dashboard.js';
@@ -62,5 +63,19 @@ export function apiRoutes(services) {
   router.patch('/events/:eventId/registration-settings', signedIn, eventWrites, ticketsController.settings);
   router.get('/events/:eventId/publishing', signedIn, publishingController.current);
   router.patch('/events/:eventId/publishing', signedIn, eventWrites, publishingController.update);
+  const scans = limit(1200, 'Too many attendance requests. Try again later.');
+  const documents = limit(300, 'Too many document requests. Try again later.');
+  router.get('/public/tickets/:id', documents, attendance.publicTicket);
+  router.get('/public/tickets/:id/ticket.pdf', documents, attendance.publicTicket);
+  router.get('/public/tickets/:id/certificate.pdf', documents, attendance.publicTicket);
+  router.get('/public/certificates/:id', documents, attendance.verify);
+  router.get('/events/:eventId/attendance', signedIn, attendance.centre);
+  router.get('/events/:eventId/attendance/export.csv', signedIn, attendance.centre);
+  router.patch('/events/:eventId/attendance/settings', signedIn, eventWrites, attendance.settings);
+  router.post('/events/:eventId/attendance/check-in', signedIn, scans, attendance.admit);
+  router.post('/events/:eventId/attendance/tickets/:id', signedIn, scans, attendance.ticketLink);
+  router.get('/events/:eventId/attendance/certificate-preview.pdf', signedIn, attendance.preview);
+  router.post('/events/:eventId/attendance/certificates', signedIn, eventWrites, attendance.issue);
+  router.post('/events/:eventId/attendance/certificates/:id/revoke', signedIn, eventWrites, attendance.revoke);
   return router;
 }

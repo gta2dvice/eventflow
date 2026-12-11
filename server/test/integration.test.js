@@ -277,6 +277,55 @@ test('organization lifecycle, cookie revocation, validation and tenant-scoped da
     assert.equal((await request(publicPath)).payload.data.registration.state, 'sold-out');
   });
 
+  await t.test('private attendance, concurrent admission, certificate history and privacy', {
+    skip: !(topology.setName || topology.msg === 'isdbgrid'),
+  }, async () => {
+    const path = eventPath + '/attendance';
+    const write = (suffix, body) => manage(path + suffix, 'POST', body);
+    const scan = credential => write('/check-in', { credential });
+    for (const suffix of ['', '/export.csv']) {
+      assert.equal((await request(path + suffix)).status, 401);
+      assert.equal((await request(path + suffix, { cookie: secondCookie })).status, 404);
+    }
+    assert.equal((await manage(path + '/tickets/' + firstRegistration,'POST',{}, secondCookie)).status,404);
+    const link = await write('/tickets/' + firstRegistration, {});
+    assert.equal(link.status,200);
+    assert.equal((await write('/tickets/' + firstRegistration, {})).payload.data.path,link.payload.data.path);
+    const ticket = await request(link.payload.data.path.replace('/ticket/', '/public/tickets/'));
+    const credential = ticket.payload.data.credential;
+    assert.match(credential,/^[0-9a-f]{64}$/);
+    assert.ok(!link.payload.data.path.includes(credential));
+    assert.equal((await request('/public/tickets/' + credential)).status,404);
+    assert.equal(ticket.payload.data.participantEmail,undefined);
+    assert.equal((await scan(credential)).status,409);
+    const settings = { attendanceEnabled:true, certificatesEnabled:true, checkInStartsAt:new Date(Date.now()-60000), checkInEndsAt:new Date(Date.now()+60000) };
+    assert.equal((await manage(path + '/settings','PATCH',settings)).status,200);
+    assert.equal((await scan('invalid')).status,404);
+    const scans = await Promise.all([scan(firstRegistration),scan(credential)]);
+    assert.deepEqual(scans.map(r => r.payload.data.duplicate).sort(),[false,true]);
+    assert.equal(scans[0].payload.data.checkedInAt,scans[1].payload.data.checkedInAt);
+    const csv = await request(path + '/export.csv?status=attended',{cookie:firstCookie});
+    assert.ok(csv.payload.includes(firstRegistration));
+    const issue = () => write('/certificates',{registrationId:firstRegistration});
+    assert.equal((await issue()).status,409);
+    await Event.updateOne({_id:created.payload.data.id},{$set:{startsAt:new Date(Date.now()-day),endsAt:new Date(Date.now()-60000)}});
+    const attempts = await Promise.all([issue(),issue()]);
+    assert.deepEqual(attempts.map(r => r.payload.data.issued).sort(),[0,1]);
+    const centre = await request(path,{cookie:firstCookie});
+    const id = centre.payload.data.people.find(r => r.registrationId === firstRegistration).certificateId;
+    const verification = await request('/public/certificates/'+id);
+    assert.equal(verification.payload.data.valid,true);
+    assert.equal(verification.payload.data.name,undefined);
+    const pdfUrl = base + link.payload.data.path.replace('/ticket/', '/public/tickets/') + '/certificate.pdf';
+    const pdf = await fetch(pdfUrl);
+    assert.equal(pdf.status,200);
+    assert.match(Buffer.from(await pdf.arrayBuffer()).subarray(0,5).toString(),/^%PDF-/);
+    assert.equal((await write('/certificates/'+id+'/revoke',{reason:'Issued in error'})).status,200);
+    assert.deepEqual((await request('/public/certificates/'+id)).payload.data,{valid:false});
+    assert.equal((await issue()).payload.data.issued,0);
+    assert.equal((await fetch(pdfUrl)).status,404);
+  });
+
   const cancelled = await request(eventPath + '/cancel', { method: 'POST', cookie: firstCookie });
   assert.equal(cancelled.payload.data.publishingStatus, 'cancelled');
   assert.equal((await request(publicPath)).status, 404);

@@ -14,10 +14,11 @@ import { ApiError } from './utils/http.js';
 
 export function createApp(config) {
   const app = express();
+  app.locals.clientOrigin = config.clientOrigin;
   const services = {
     sessions: createSessionService(config),
     media: createMediaService(config.cloudinary),
-    email: createEmailService(config.smtp),
+    email: createEmailService({ ...config.smtp, clientOrigin: config.clientOrigin }),
   };
   app.disable('x-powered-by');
   app.set('trust proxy', config.trustProxy);

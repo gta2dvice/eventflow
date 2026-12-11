@@ -4,7 +4,7 @@ EventFlow is a multi-tenant event workspace built for the Addon Shareware full-s
 
 ## Run locally
 
-Use Node.js 22.12+ (or Node.js 24 LTS), npm and a MongoDB Atlas database. MongoDB 6+ also works for local development. In Atlas, create a database user with access to the EventFlow database and allow your development IP in the project network settings.
+Use Node.js 22 LTS (22.12 or later), npm and a MongoDB Atlas database. MongoDB 6+ also works for local development. In Atlas, create a database user with access to the EventFlow database and allow your development IP in the project network settings.
 
 ```powershell
 npm install
@@ -174,6 +174,60 @@ npm test
 
 The suite covers request protection, ticket and event limits, publishing, form validation, registration retries, confirmation handling, participant query filters, analytics, historical answers, CSV escaping and formula protection. The MongoDB integration test also exercises organizer isolation, participant listing and exports, cancellation, and concurrent attempts to reserve the final seat. It is skipped without `TEST_MONGODB_URI`. Use a development replica set or Atlas test cluster to exercise the transaction. The test creates and drops a randomly named test database. Use a database user permitted to perform those operations. SMTP delivery through a live relay requires a separate check with your configured sender and a test recipient.
 
+### Automated browser audit
+
+Use your development `.env` files and a transaction-capable MongoDB deployment. From the repository root in VS Code PowerShell, install dependencies and Chromium, then leave the local servers running in the first terminal.
+
+```powershell
+npm ci
+npx playwright install chromium
+npm run dev
+```
+
+In a second terminal at the repository root, run the automated checks.
+
+```powershell
+npm test
+npm run build
+npm run test:e2e
+npm run test:e2e:report
+```
+
+Playwright uses `http://localhost:5173` and `http://localhost:5000` by default. If your ports differ, set `E2E_FRONTEND_URL` and `E2E_BACKEND_URL` in the second terminal. Keep the API's `CLIENT_URL` and the client's `DEV_API_TARGET` aligned with those ports. The suite checks both health endpoints before opening a browser and accepts only loopback targets. It exercises signup and login, the dashboards, editing and cancelling an event, both builders, ticket settings, publishing and public links, registration, participant filters and details, CSV downloads and cross-organization access. A separate test checks mobile routing and the sign-in screen.
+
+Each full browser run creates two uniquely named QA accounts and its own event. It cancels that event at the end and attempts cancellation if an earlier step fails. The test leaves its synthetic accounts and registrations available for inspection. Use a development database and avoid pointing your local backend at production data while testing. The report and failure traces stay local, with paths ignored by Git. The test keeps the visitor email as a custom answer so the live workflow does not attempt SMTP delivery to a fictional address.
+
+### TechNova 2027 demo
+
+For a separate, populated organizer demo, run the following from the repository root. Set a demo-only password with at least 12 characters, or let PowerShell generate one and keep it in your own terminal for signing in. The script uses the database configured for the backend and requires transaction support.
+
+```powershell
+$env:EVENTFLOW_DEMO_PASSWORD = 'Demo-' + [guid]::NewGuid().ToString('N')
+npm run seed:demo
+```
+
+Use `technova-demo@eventflow.example` to sign in, or open [TechNova 2027](http://localhost:5173/event/technova-2027-demo). The seed creates its own organization, a published landing page, nine question types, three ticket categories, and 20 fictional registrations. Running it again with the original demo password keeps the existing demo data and avoids duplicates. It sends no email. The browser tests use their own data and can run without seeding the demo.
+
+## Production deployment preparation
+
+For the Render API and Vercel frontend, use the root `render.yaml` and `vercel.json` and follow the [deployment guide](README-DEPLOYMENT.md). The Vercel API rewrite keeps the browser on one HTTPS origin. With the local app running, `npm run release:check` runs the consolidated release verification. The guide covers the demo password, service checks and Playwright setup.
+
+### Serving the client from Express
+
+Use one HTTPS origin for the built React client and Express API. Build with a relative `VITE_API_URL=/api` or leave the variable unset. Configure these server values in the hosting environment.
+
+| Setting | Production value |
+| --- | --- |
+| `NODE_ENV` | `production` |
+| `CLIENT_URL` | Exact HTTPS origin for the deployed app |
+| `MONGODB_URI` | Production Atlas connection string with the intended database name |
+| `JWT_SECRET` | A unique private secret of at least 32 bytes |
+| `PORT` | Host-assigned internal port, or the app default of `5000` |
+| `TRUST_PROXY` | Verified number of trusted proxy hops when requests pass through a reverse proxy |
+| `COOKIE_SAME_SITE` | `lax` for the same-origin setup |
+
+Use `npm ci` followed by `npm run build` as the build command and `npm start` as the start command. Keep `client/dist` with the deployed app. Configure `/api/health` as the readiness endpoint. Store `MONGODB_URI`, `JWT_SECRET`, and any Cloudinary or SMTP credentials in the host's secret manager. Verify that the deployment can reach Atlas and that the database user can create the app's indexes. Use a staging database for smoke tests and review the Playwright report before switching traffic to the release.
+
 ## Scope and assumptions
 
 - Organization workspace. Organization signup, login, logout and profile settings. Database models and an organization dashboard with event and registration totals, upcoming and past event previews, and recent registration previews.
@@ -185,3 +239,43 @@ The suite covers request protection, ticket and event limits, publishing, form v
 - Phase 4 includes participant registration and confirmation, participant management, event analytics, and CSV export.
 - No demo credentials are bundled. Create an organization after configuring MongoDB.
 - A local development deployment uses one API process and a local Vite proxy. Logo upload and SMTP verification require service credentials.
+
+## Smart Attendance & Certification
+
+Open an event and select **Attendance & certificates**. Under settings, enable check-in and save the opening and closing times. The default window runs from the event start up to the end time. The attendance register refreshes every ten seconds while visible. Search by name or registration ID, filter by category and attendance status, and export the matching rows.
+
+New registrations receive a private ticket link on the receipt and in the confirmation email when delivery is configured. Use **Get ticket link** for earlier registrations. Participants can print the ticket or download its PDF. Organizers can scan the QR code with a front or rear camera, upload a QR image, or enter a registration ID. Camera access requires HTTPS or localhost. An atomic MongoDB transaction records the first scan. Repeat scans return its original time.
+
+After the event ends, enable certificates, choose a title, and preview a sample PDF. Issue certificates individually or in bulk for checked-in participants. Each certificate records the participant, event, organizer, title and event date at issuance. Participants download the PDF from their ticket. Public verification hides participant names by default. Revocation requires a reason and prevents further downloads. Bulk issuance preserves existing and revoked certificate IDs.
+
+**Demo.** On a development replica set, run `npm run seed:demo` with a demo-only password in `EVENTFLOW_DEMO_PASSWORD`. Fresh TechNova fixtures include twenty fictional participants and four recorded check-ins. Re-running the seed preserves existing fixtures. Select a pending participant, open their ticket, and upload the QR image or enter their registration ID to demonstrate admission. Open **TechNova · Completed workshop** for a separate past-event fixture. Select **Verify certificate**, or open Avery Demo’s ticket and download the issued certificate.
+
+```mermaid
+flowchart TD
+  R["Registration receipt"] --> T["Private ticket and QR"]
+  T --> S["Organizer scans or enters registration ID"]
+  S --> A["Event-scoped atomic check-in"]
+  A --> L["Live attendance dashboard"]
+  L --> C["Organizer issues after event ends"]
+  C --> P["Participant downloads certificate"]
+  C --> V["Public verification"]
+```
+
+**API.** Organizer routes require the existing organization session. Writes also require the configured frontend origin and the EventFlow request header. All paths below start with `/api`.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | /events/:eventId/attendance | Register, counts and hourly trend |
+| PATCH | /events/:eventId/attendance/settings | Check-in window, certificate and privacy controls |
+| POST | /events/:eventId/attendance/check-in | Admit by QR credential or registration ID |
+| GET | /events/:eventId/attendance/export.csv | Export with q, status and category filters |
+| POST | /events/:eventId/attendance/tickets/:id | Retrieve or create a private ticket link |
+| GET | /events/:eventId/attendance/certificate-preview.pdf | Download a sample using saved settings |
+| POST | /events/:eventId/attendance/certificates | Issue using registrationId or explicit all=true |
+| POST | /events/:eventId/attendance/certificates/:id/revoke | Revoke with a reason |
+| GET | /public/tickets/:token | Private bearer ticket |
+| GET | /public/tickets/:token/ticket.pdf | Download ticket |
+| GET | /public/tickets/:token/certificate.pdf | Download issued certificate |
+| GET | /public/certificates/:id | Verify certificate status |
+
+For database integration tests, set `TEST_MONGODB_URI` to a disposable MongoDB replica set and run `npm test`. Run `npm run build` and `npm run test:e2e` with the local test app running. Use an isolated database and disable SMTP for browser fixtures.

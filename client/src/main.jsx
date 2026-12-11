@@ -25,6 +25,8 @@ import './styles.css';
 
 const EventOverview = lazy(() => import('./pages/EventOverview.jsx'));
 
+const Attendance = lazy(() => import('./pages/Attendance.jsx'));
+const TicketDocument = lazy(() => import('./pages/TicketDocument.jsx'));
 function App() {
   const { pathname } = useLocation();
   useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
@@ -34,6 +36,8 @@ function App() {
       <a href="#main" className="skip-link">Skip to content</a>
       <Routes>
         <Route path="/" element={<Home />} />
+        <Route path="/ticket/:id" element={<Suspense><TicketDocument /></Suspense>} />
+        <Route path="/verify-certificate/:id" element={<Suspense><TicketDocument verify /></Suspense>} />
         <Route path="/event/:slug" element={<PublicEvent />} />
         <Route element={<GuestRoute />}>
           <Route element={<AuthLayout />}>
@@ -50,6 +54,7 @@ function App() {
             <Route path="/events/:eventId" element={<Suspense fallback={<Loading label="Loading event overview." />}><EventOverview /></Suspense>} />
             <Route path="/events/:eventId/participants" element={<Participants />} />
             <Route path="/events/:eventId/edit" element={<EventFormPage />} />
+            <Route path="/events/:eventId/attendance" element={<Suspense><Attendance /></Suspense>} />
             <Route path="/events/:eventId/landing-page" element={<LandingEditor />} />
             <Route path="/events/:eventId/registration-form" element={<RegistrationFormEditor />} />
             <Route path="/events/:eventId/tickets" element={<TicketCategories />} />

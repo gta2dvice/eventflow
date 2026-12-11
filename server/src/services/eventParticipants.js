@@ -3,7 +3,7 @@ import { TicketCategory } from '../models/TicketCategory.js';
 import { participantMatch, participantSort } from '../utils/participantFilters.js';
 import { capacityView, registrationState } from './eventCapacity.js';
 
-export const participantProjection = 'registrationId participantName participantEmail participantPhone ticketCategory registeredAt confirmationStatus';
+export const participantProjection = 'registrationId participantName participantEmail participantPhone ticketCategory registeredAt registrationStatus confirmationStatus';
 
 export function eventTickets(eventId) {
   return TicketCategory.find({ event: eventId }).select('name capacity registrationCount active').sort({ name: 1 }).lean();
@@ -15,7 +15,7 @@ export function participantView(row, tickets) {
     registrationId: row.registrationId,
     name: row.participantName ?? null, email: row.participantEmail ?? null, phone: row.participantPhone ?? null,
     ticket: category?.name ?? null, registeredAt: row.registeredAt,
-    status: 'confirmed', confirmationStatus: row.confirmationStatus ?? 'not-recorded',
+    status: row.registrationStatus || 'confirmed', confirmationStatus: row.confirmationStatus ?? 'not-recorded',
   };
 }
 
