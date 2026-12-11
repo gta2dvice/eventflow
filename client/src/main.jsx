@@ -6,22 +6,23 @@ import { ToastProvider } from './context/ToastContext.jsx';
 import { AuthLayout } from './layouts/AuthLayout.jsx';
 import { GuestRoute, ProtectedRoute } from './layouts/guards.jsx';
 import { WorkspaceLayout } from './layouts/WorkspaceLayout.jsx';
-import { Dashboard } from './pages/Dashboard.jsx';
-import { Events } from './pages/Events.jsx';
-import { EventFormPage } from './pages/EventFormPage.jsx';
-import { Participants } from './pages/Participants.jsx';
 import { Loading } from './components/ui.jsx';
 import { Home } from './pages/Home.jsx';
 import { Login } from './pages/Login.jsx';
-import { LandingEditor } from './pages/LandingEditor.jsx';
-import { RegistrationFormEditor } from './pages/RegistrationFormEditor.jsx';
-import { TicketCategories } from './pages/TicketCategories.jsx';
-import { Publishing } from './pages/Publishing.jsx';
 import { PublicEvent } from './pages/PublicEvent.jsx';
-import { Settings } from './pages/Settings.jsx';
 import { SignUp } from './pages/SignUp.jsx';
 import { NotFound } from './pages/StatusPages.jsx';
 import './styles.css';
+
+const Dashboard = lazy(() => import('./pages/Dashboard.jsx').then(module => ({ default: module.Dashboard })));
+const Events = lazy(() => import('./pages/Events.jsx').then(module => ({ default: module.Events })));
+const EventFormPage = lazy(() => import('./pages/EventFormPage.jsx').then(module => ({ default: module.EventFormPage })));
+const Participants = lazy(() => import('./pages/Participants.jsx').then(module => ({ default: module.Participants })));
+const LandingEditor = lazy(() => import('./pages/LandingEditor.jsx').then(module => ({ default: module.LandingEditor })));
+const RegistrationFormEditor = lazy(() => import('./pages/RegistrationFormEditor.jsx').then(module => ({ default: module.RegistrationFormEditor })));
+const TicketCategories = lazy(() => import('./pages/TicketCategories.jsx').then(module => ({ default: module.TicketCategories })));
+const Publishing = lazy(() => import('./pages/Publishing.jsx').then(module => ({ default: module.Publishing })));
+const Settings = lazy(() => import('./pages/Settings.jsx').then(module => ({ default: module.Settings })));
 
 const EventOverview = lazy(() => import('./pages/EventOverview.jsx'));
 
@@ -34,6 +35,7 @@ function App() {
   return (
     <>
       <a href="#main" className="skip-link">Skip to content</a>
+      <Suspense fallback={<Loading label="Loading page." />}>
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/ticket/:id" element={<Suspense><TicketDocument /></Suspense>} />
@@ -64,6 +66,7 @@ function App() {
         </Route>
         <Route path="*" element={<NotFound />} />
       </Routes>
+      </Suspense>
     </>
   );
 }

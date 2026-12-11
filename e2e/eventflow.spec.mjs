@@ -123,6 +123,11 @@ test('all nine modules work for an isolated organizer and visitor', async ({ pag
     await test.step('4. Customize and save the landing page', async () => {
       await page.goto(`${eventPath}/landing-page`);
       await page.getByLabel('Headline').fill(`${eventName} live`);
+      await page.getByRole('button', { name: 'Mobile', exact: true }).click();
+      const canvas = page.getByLabel('Live landing page preview');
+      await expect(canvas.getByRole('heading', { name: `${eventName} live` })).toBeVisible();
+      expect((await canvas.locator('.builder-canvas-frame').boundingBox()).width).toBeLessThanOrEqual(390);
+      await page.getByRole('button', { name: 'Desktop', exact: true }).click();
       await page.getByLabel('Font', { exact: true }).selectOption('serif');
       await page.getByLabel('Page background').selectOption('warm');
       await page.getByRole('button', { name: 'Save landing page' }).click();
@@ -130,12 +135,14 @@ test('all nine modules work for an isolated organizer and visitor', async ({ pag
       await page.reload();
       await expect(page.getByLabel('Headline')).toHaveValue(`${eventName} live`);
       await expect(page.getByLabel('Font', { exact: true })).toHaveValue('serif');
+      await testInfo.attach('Landing page builder', { body: await page.screenshot(), contentType: 'image/png' });
     });
 
     await test.step('5. Build and save all nine registration field types', async () => {
       await page.goto(`${eventPath}/registration-form`);
+      const questionsEditor = page.locator('#registration-form-builder');
       for (const [index, [label, type, mapping, choices]] of questions.entries()) {
-        await page.getByRole('button', { name: 'Add question' }).click();
+        await questionsEditor.getByRole('button', { name: 'Add question', exact: true }).click();
         const question = page.getByRole('region', { name: `Question ${index + 1}`, exact: true });
         await question.getByLabel('Question label').fill(label);
         await question.getByLabel('Answer type').selectOption(type);
@@ -265,6 +272,61 @@ test('all nine modules work for an isolated organizer and visitor', async ({ pag
       expect(await downloadCsv(page)).toContain(participant);
       await page.goto('/dashboard');
       await expect(page.getByText(participant, { exact: true })).toBeVisible();
+      await testInfo.attach('Organizer dashboard', { body: await page.screenshot(), contentType: 'image/png' });
+      const desktop = page.viewportSize();
+      await page.setViewportSize({ width: 390, height: 844 });
+      const menu = page.getByRole('button', { name: 'Open workspace menu' });
+      await menu.focus();
+      await page.keyboard.press('Enter');
+      await expect(page.locator('#workspace-navigation').getByRole('button', { name: 'Close workspace menu' })).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(menu).toBeFocused();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+      await testInfo.attach('Organizer dashboard mobile', { body: await page.screenshot(), contentType: 'image/png' });
+      await page.setViewportSize(desktop);
+    });
+
+    await test.step('Issue, download, verify and revoke an attendance certificate', async () => {
+      const headers = { Origin: frontend, 'X-EventFlow-Request': '1' };
+      const patch = async (suffix, data) => {
+        const response = await page.request.patch('/api' + eventPath + suffix, { data, headers });
+        expect(response.ok(), await response.text()).toBeTruthy();
+      };
+      const iso = (days) => new Date(now + days * day).toISOString();
+      await patch('/registration-settings', {
+        maxCapacity: 3, registrationStartsAt: iso(-4), registrationEndsAt: iso(-3),
+      });
+      await patch('', {
+        name: eventName, description: 'End-to-end test event.', category: 'Technology', mode: 'offline',
+        venue: 'QA auditorium', organizerName: 'QA organizer', contactEmail: email,
+        startsAt: iso(-2), endsAt: iso(-1),
+      });
+      await page.goto(eventPath + '/attendance');
+      await page.getByText('Attendance and certificate settings', { exact: true }).click();
+      await page.getByLabel('Enable certificates').check();
+      await page.getByRole('button', { name: 'Save settings' }).click();
+      await expect(page.getByRole('status').filter({ hasText: 'Settings saved.' })).toBeVisible();
+      await page.getByRole('button', { name: 'Issue certificate', exact: true }).click();
+      await expect(page.getByRole('status').filter({ hasText: 'Certificates issued: 1' })).toBeVisible();
+      const verifyPath = await page.getByRole('link', { name: 'Verify certificate' }).getAttribute('href');
+      const visitor = await guest.newPage();
+      await visitor.goto(verifyPath);
+      await expect(visitor.getByRole('heading', { name: 'Valid certificate' })).toBeVisible();
+      await expect(visitor.getByText(participant, { exact: true })).toHaveCount(0);
+      await testInfo.attach('Public certificate verification', { body: await visitor.screenshot(), contentType: 'image/png' });
+      await page.getByRole('button', { name: 'Get ticket link' }).click();
+      await visitor.goto(await page.getByRole('link', { name: 'Open participant ticket' }).getAttribute('href'));
+      const pdfLink = visitor.getByRole('link', { name: 'Download certificate PDF' });
+      const pdfPath = await pdfLink.getAttribute('href');
+      expect((await (await visitor.request.get(pdfPath)).body()).subarray(0, 5).toString()).toBe('%PDF-');
+      await page.getByRole('button', { name: 'Revoke certificate' }).click();
+      await page.getByLabel('Reason for revocation').fill('End-to-end verification');
+      await page.getByRole('button', { name: 'Confirm revocation' }).click();
+      await expect(page.getByRole('status').filter({ hasText: 'Certificate revoked.' })).toBeVisible();
+      await visitor.goto(verifyPath);
+      await expect(visitor.getByRole('heading', { name: 'Certificate revoked or invalidated' })).toBeVisible();
+      expect((await visitor.request.get(pdfPath)).status()).toBe(404);
+      await visitor.close();
     });
 
     await test.step('Isolation and cancellation preserve records and block public access', async () => {
@@ -303,6 +365,12 @@ test('mobile visitors can reach public routing and protected screens redirect to
   await page.goto('/participants');
   await expect(page).toHaveURL(/\/login$/);
   await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('link', { name: 'Skip to content' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/#main$/);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
   expect(overflow).toBe(false);
 });

@@ -8,11 +8,13 @@ export function NotFound() {
     <div className="not-found">
       <Brand />
       <main id="main" className="not-found-body">
-        <span className="feature-icon"><MapPinOff size={24} /></span>
-        <Badge>404</Badge>
+        <span className="feature-icon"><MapPinOff size={22} aria-hidden="true" /></span>
+        <Badge tone="indigo">404</Badge>
         <h1>Page not found</h1>
         <p>The address may have changed or the page may have been removed.</p>
-        <Button to={organization ? '/dashboard' : '/'}><ArrowLeft size={17} /> {organization ? 'Back to dashboard' : 'Back to home'}</Button>
+        <Button to={organization ? '/dashboard' : '/'}>
+          <ArrowLeft size={16} /> {organization ? 'Back to dashboard' : 'Back to home'}
+        </Button>
       </main>
     </div>
   );

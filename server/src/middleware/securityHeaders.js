@@ -2,6 +2,8 @@ export function securityHeaders(production) {
   const policy = [
     "default-src 'self'",
     "img-src 'self' blob: data: https://res.cloudinary.com",
+    // The bundled QR scanner creates a local decoding worker.
+    "worker-src 'self' blob:",
     "object-src 'none'",
     "frame-ancestors 'none'",
     "base-uri 'self'",

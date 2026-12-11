@@ -279,3 +279,11 @@ flowchart TD
 | GET | /public/certificates/:id | Verify certificate status |
 
 For database integration tests, set `TEST_MONGODB_URI` to a disposable MongoDB replica set and run `npm test`. Run `npm run build` and `npm run test:e2e` with the local test app running. Use an isolated database and disable SMTP for browser fixtures.
+
+## Professional organizer workspace
+
+The redesign gives event operators persistent workspace navigation, event-level task navigation, and table-first participant management. The landing and registration studios separate the content outline, preview canvas, and editable controls. Both use the same renderers as their public screens, so appearance and validation stay consistent. Ticket and certificate pages share status and document actions with the organizer workflow.
+
+The editor layout draws on Webflow's [Navigator](https://help.webflow.com/hc/en-us/articles/33961320786451-Navigator) and [breakpoint preview](https://help.webflow.com/hc/en-us/articles/33961300305811-Breakpoints-overview). Participant search and export apply [Carbon's data-table toolbar conventions](https://v10.carbondesignsystem.com/components/data-table/usage/).
+
+Run `npm run test:e2e` against a disposable local environment. The browser suite covers the original registration flow, builder viewport controls, QR image check-in, certificate issuance and revocation, keyboard navigation, and mobile overflow. The workflow uploads the HTML report with visual evidence from the browser run.

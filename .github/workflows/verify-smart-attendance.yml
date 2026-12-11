@@ -2,7 +2,7 @@ name: Verify Smart Attendance
 
 on:
   push:
-    branches: [feature/smart-attendance]
+    branches: [feature/smart-attendance, feature/professional-ui-ux]
   workflow_dispatch:
 
 jobs:
@@ -117,3 +117,14 @@ jobs:
           npm audit --omit=dev --json > /tmp/audit-prod.json || true
           npm audit --json > /tmp/audit-all.json || true
           node -e "const fs=require('node:fs'); const p=JSON.parse(fs.readFileSync('/tmp/audit-prod.json','utf8')).metadata?.vulnerabilities||{}; const a=JSON.parse(fs.readFileSync('/tmp/audit-all.json','utf8')).metadata?.vulnerabilities||{}; console.log('::notice title=Dependency audit::prod=' + JSON.stringify(p) + ' all=' + JSON.stringify(a)); fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, '\n## Dependency audit\n\nprod: '+JSON.stringify(p)+'\nall: '+JSON.stringify(a)+'\n');"
+
+      - name: Upload browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report/
+          if-no-files-found: ignore
+
+      - name: Enforce dependency audit
+        run: npm audit --audit-level=low

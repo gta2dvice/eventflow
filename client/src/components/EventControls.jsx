@@ -1,19 +1,71 @@
-import { Badge, Button } from './ui.jsx';
+import {
+  BarChart3,
+  Globe,
+  LayoutTemplate,
+  ListChecks,
+  Pencil,
+  QrCode,
+  Ticket,
+  UsersRound,
+} from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Badge } from './ui.jsx';
 
-const labels = { open: 'open', closed: 'closed', upcoming: 'scheduled', 'sold-out': 'sold out' };
+const labels = {
+  open: 'open',
+  closed: 'closed',
+  upcoming: 'scheduled',
+  'sold-out': 'sold out',
+};
+
+const statusTone = {
+  published: 'green',
+  draft: 'indigo',
+  unpublished: 'amber',
+  cancelled: 'red',
+};
 
 export function EventStatuses({ publishingStatus, registrationState }) {
-  return <div className="flex flex-wrap gap-1">
-    <Badge tone={publishingStatus === 'published' ? 'green' : publishingStatus === 'draft' ? 'indigo' : 'neutral'}>{publishingStatus}</Badge>
-    {registrationState && <Badge tone={registrationState === 'open' ? 'green' : 'neutral'}>Registration {labels[registrationState]}</Badge>}
-  </div>;
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <Badge tone={statusTone[publishingStatus] || 'neutral'}>{publishingStatus}</Badge>
+      {registrationState && (
+        <Badge tone={registrationState === 'open' ? 'green' : registrationState === 'sold-out' ? 'amber' : 'neutral'}>
+          Registration {labels[registrationState]}
+        </Badge>
+      )}
+    </div>
+  );
 }
 
+const eventSections = [
+  { route: '', label: 'Overview', Icon: BarChart3 },
+  { route: 'participants', label: 'Participants', Icon: UsersRound },
+  { route: 'edit', label: 'Event details', Icon: Pencil },
+  { route: 'landing-page', label: 'Landing page', Icon: LayoutTemplate },
+  { route: 'registration-form', label: 'Registration form', Icon: ListChecks },
+  { route: 'tickets', label: 'Tickets', Icon: Ticket },
+  { route: 'publishing', label: 'Publishing', Icon: Globe },
+  { route: 'attendance', label: 'Attendance & certificates', Icon: QrCode },
+];
+
 export function EventLinks({ id, current }) {
-  const links = [['', 'Overview'], ['participants', 'Participants'], ['edit', 'Event details'], ['landing-page', 'Landing page'],
-    ['registration-form', 'Registration form'], ['tickets', 'Tickets'], ['publishing', 'Publishing'], ['attendance', 'Attendance & certificates']];
-  return <nav className="mb-4 flex flex-wrap gap-1" aria-label="Event settings">
-    {links.map(([route, label]) => <Button key={route} to={`/events/${id}${route ? `/${route}` : ''}`} aria-current={route === current ? 'page' : undefined}
-      variant={route === current ? 'secondary' : 'ghost'}>{label}</Button>)}
-  </nav>;
+  return (
+    <nav className="event-subnav" aria-label="Event settings">
+      {eventSections.map(({ route, label, Icon }) => {
+        const active = route === current;
+        return (
+          <Link
+            key={route}
+            to={`/events/${id}${route ? `/${route}` : ''}`}
+            className="event-subnav-link"
+            aria-current={active ? 'page' : undefined}
+          >
+            <Icon size={15} aria-hidden="true" />
+            <span>{label}</span>
+          </Link>
+        );
+      })}
+    </nav>
+  );
 }

@@ -52,19 +52,54 @@ export function SignUp() {
 
   return (
     <>
-      <div className="auth-title"><h1>Create a workspace</h1><p>Set up your organization on EventFlow.</p></div>
+      <div className="auth-title">
+        <h1>Create a workspace</h1>
+        <p>Set up your organization’s dedicated event studio.</p>
+      </div>
       <form className="form-stack" onSubmit={submit}>
         {message && <Notice error>{message}</Notice>}
-        <div className="form-grid"><ProfileFields values={values} errors={errors} onChange={change} /></div>
-        <Field label="Organization email" name="email" type="email" autoComplete="username" required maxLength={254}
-          value={values.email} onChange={change} error={errors.email} placeholder="team@example.com" />
-        <Field label="Password" name="password" type="password" autoComplete="new-password" required minLength={12}
-          value={values.password} onChange={change} error={errors.password} hint="Use at least 12 characters." />
+        <div className="form-grid">
+          <ProfileFields values={values} errors={errors} onChange={change} />
+        </div>
+        <Field
+          label="Organization email"
+          name="email"
+          type="email"
+          autoComplete="username"
+          required
+          maxLength={254}
+          value={values.email}
+          onChange={change}
+          error={errors.email}
+          placeholder="team@example.com"
+        />
+        <Field
+          label="Password"
+          name="password"
+          type="password"
+          autoComplete="new-password"
+          required
+          minLength={12}
+          value={values.password}
+          onChange={change}
+          error={errors.password}
+          hint="Use at least 12 characters."
+        />
         <DescriptionField values={values} errors={errors} onChange={change} />
-        <LogoField logo={logo} onChange={setLogo} disabled={busy || capability.loading} unavailable={capability.data?.logoUpload === false} error={errors.logo} />
-        <Button type="submit" loading={busy} className="w-full">Create workspace <ArrowRight size={17} /></Button>
+        <LogoField
+          logo={logo}
+          onChange={setLogo}
+          disabled={busy || capability.loading}
+          unavailable={capability.data?.logoUpload === false}
+          error={errors.logo}
+        />
+        <Button type="submit" loading={busy} className="w-full">
+          Create workspace <ArrowRight size={16} />
+        </Button>
       </form>
-      <p className="auth-switch">Already have an account? <Link to="/login" className="text-action">Sign in</Link></p>
+      <p className="auth-switch">
+        Already have an account? <Link to="/login" className="text-action">Sign in</Link>
+      </p>
     </>
   );
 }

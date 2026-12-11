@@ -13,14 +13,26 @@ function Question({ field }) {
   if (field.type === 'radio' || field.type === 'checkbox') {
     return (
       <fieldset className="field min-w-0" aria-describedby={field.required && field.type === 'checkbox' ? `${id}-hint` : undefined}>
-        <legend className="mb-1 text-sm font-semibold">{label}{field.required && <span className="required-mark" aria-hidden="true"> *</span>}</legend>
-        {field.required && field.type === 'checkbox' && <p id={`${id}-hint`} className="field-hint">Choose at least one option.</p>}
-        {options.map((option, index) => (
-          <label key={index} className="flex items-start gap-2 py-1 break-words">
-            <input className="mt-1" name={name} value={option} type={field.type} required={field.type === 'radio' && field.required} />
-            <span className="min-w-0">{option}</span>
-          </label>
-        ))}
+        <legend className="mb-1.5 text-sm font-semibold text-slate-700">
+          {label}
+          {field.required && <span className="required-mark" aria-hidden="true"> *</span>}
+        </legend>
+        {field.required && field.type === 'checkbox' && (
+          <p id={`${id}-hint`} className="field-hint mb-1.5">Choose at least one option.</p>
+        )}
+        <div className="grid gap-1">
+          {options.map((option, index) => (
+            <label key={index} className="lp-choice-row">
+              <input
+                name={name}
+                value={option}
+                type={field.type}
+                required={field.type === 'radio' && field.required}
+              />
+              <span className="min-w-0 break-words">{option}</span>
+            </label>
+          ))}
+        </div>
       </fieldset>
     );
   }
@@ -34,8 +46,16 @@ function Question({ field }) {
     );
   }
 
-  return <Field label={label} name={name} required={field.required} multiline={field.type === 'long-text'}
-    type={inputTypes[field.type] ?? 'text'} step={field.type === 'number' ? 'any' : undefined} />;
+  return (
+    <Field
+      label={label}
+      name={name}
+      required={field.required}
+      multiline={field.type === 'long-text'}
+      type={inputTypes[field.type] ?? 'text'}
+      step={field.type === 'number' ? 'any' : undefined}
+    />
+  );
 }
 
 export function RegistrationFields({ fields }) {

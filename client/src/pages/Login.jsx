@@ -33,14 +33,35 @@ export function Login() {
 
   return (
     <>
-      <div className="auth-title"><h1>Welcome back</h1><p>Sign in to your organization’s workspace.</p></div>
+      <div className="auth-title">
+        <h1>Welcome back</h1>
+        <p>Sign in to your organization’s EventFlow workspace.</p>
+      </div>
       <form className="form-stack" onSubmit={submit}>
         {error && <Notice error>{error}</Notice>}
-        <Field label="Organization email" name="email" type="email" autoComplete="username" maxLength={254} required placeholder="team@example.com" />
-        <Field label="Password" name="password" type="password" autoComplete="current-password" required />
-        <Button type="submit" loading={busy} className="w-full">Sign in <ArrowRight size={17} /></Button>
+        <Field
+          label="Organization email"
+          name="email"
+          type="email"
+          autoComplete="username"
+          maxLength={254}
+          required
+          placeholder="team@example.com"
+        />
+        <Field
+          label="Password"
+          name="password"
+          type="password"
+          autoComplete="current-password"
+          required
+        />
+        <Button type="submit" loading={busy} className="w-full">
+          Sign in <ArrowRight size={16} />
+        </Button>
       </form>
-      <p className="auth-switch">New to EventFlow? <Link to="/signup" className="text-action">Create a workspace</Link></p>
+      <p className="auth-switch">
+        New to EventFlow? <Link to="/signup" className="text-action">Create a workspace</Link>
+      </p>
     </>
   );
 }
