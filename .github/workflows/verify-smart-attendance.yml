@@ -1,0 +1,83 @@
+name: Verify Smart Attendance
+
+on:
+  push:
+    branches: [feature/smart-attendance]
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Start disposable MongoDB replica set
+        uses: supercharge/mongodb-github-action@1.12.0
+        with:
+          mongodb-version: '7.0'
+          mongodb-replica-set: rs0
+
+      - name: Show toolchain
+        run: node -v && npm -v && uname -a
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Production client build
+        run: npm run build
+
+      - name: Backend unit and integration tests
+        env:
+          TEST_MONGODB_URI: mongodb://127.0.0.1:27017/?replicaSet=rs0
+        run: npm test
+
+      - name: Write disposable app environment
+        run: |
+          umask 077
+          jwt=$(node -e "console.log(require('node:crypto').randomBytes(48).toString('hex'))")
+          cat > server/.env <<EOF
+          NODE_ENV=development
+          PORT=5000
+          MONGODB_URI=mongodb://127.0.0.1:27017/eventflow_e2e_${GITHUB_RUN_ID}?replicaSet=rs0
+          JWT_SECRET=${jwt}
+          CLIENT_URL=http://localhost:5173
+          TRUST_PROXY=0
+          COOKIE_SAME_SITE=lax
+          EOF
+          printf 'VITE_API_URL=/api\n' > client/.env
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Start local app
+        run: |
+          npm run dev &
+          for i in $(seq 1 90); do
+            if curl -fsS http://127.0.0.1:5000/api/health >/dev/null && curl -fsS -o /dev/null -w '%{http_code}' http://127.0.0.1:5173 | grep -qE '200|304'; then
+              echo 'App is ready.'
+              exit 0
+            fi
+            sleep 2
+          done
+          echo 'Timed out waiting for local app health.'
+          exit 1
+
+      - name: Playwright browser tests
+        run: npm run test:e2e
+
+      - name: Dependency audit
+        run: |
+          echo '::group::npm audit --omit=dev'
+          npm audit --omit=dev || true
+          echo '::endgroup::'
+          echo '::group::npm audit'
+          npm audit || true
+          echo '::endgroup::'
+          npm audit --omit=dev --json > /tmp/audit-prod.json || true
+          node -e "const a=require('/tmp/audit-prod.json'); const v=a.metadata?.vulnerabilities||{}; console.log('production vulnerability counts', JSON.stringify(v));"
