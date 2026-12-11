@@ -38,10 +38,10 @@ jobs:
         run: |
           set -o pipefail
           if npm test 2>&1 | tee backend-test.log; then
-            summary=$(grep -E '^ℹ (tests|suites|pass|fail|cancelled|skipped|todo|duration_ms) ' backend-test.log | tr '\n' '; ' | sed 's/; $//')
-            echo "::notice title=Backend tests::${summary}"
+            summary=$(grep -E '^(ℹ|#) (tests|suites|pass|fail|cancelled|skipped|todo|duration_ms) ' backend-test.log | tr '\n' '; ' | sed 's/; $//' || true)
+            echo "::notice title=Backend tests::${summary:-passed}"
           else
-            tail_out=$(tail -n 30 backend-test.log | tr '\n' ' ')
+            tail_out=$(tail -n 30 backend-test.log | tr '\n' ' ' || true)
             echo "::error title=Backend tests failed::${tail_out}"
             exit 1
           fi
@@ -95,10 +95,10 @@ jobs:
         run: |
           set -o pipefail
           if npm run test:e2e 2>&1 | tee playwright-test.log; then
-            summary=$(grep -E 'passed|failed|skipped' playwright-test.log | tail -n 5 | tr '\n' '; ' | sed 's/; $//')
-            echo "::notice title=Playwright tests::${summary}"
+            summary=$(grep -E 'passed|failed|skipped' playwright-test.log | tail -n 5 | tr '\n' '; ' | sed 's/; $//' || true)
+            echo "::notice title=Playwright tests::${summary:-passed}"
           else
-            tail_out=$(tail -n 35 playwright-test.log | tr '\n' ' ')
+            tail_out=$(tail -n 35 playwright-test.log | tr '\n' ' ' || true)
             echo "::error title=Playwright tests failed::${tail_out}"
             exit 1
           fi
