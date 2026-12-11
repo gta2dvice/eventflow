@@ -288,17 +288,23 @@ The editor layout draws on Webflow's [Navigator](https://help.webflow.com/hc/en-
 
 Run `npm run test:e2e` against a disposable local environment. The browser suite covers the original registration flow, builder viewport controls, QR image check-in, certificate issuance and revocation, keyboard navigation, and mobile overflow. The workflow uploads the HTML report with visual evidence from the browser run.
 
-### Local demo form controls
+### Record a local demo
 
-For a local recording, start a MongoDB replica set on loopback, then set these variables in the PowerShell window used to start EventFlow. The dedicated database keeps the recording separate from your usual workspace.
+With Node 22.x, installed workspace dependencies, and a writable local MongoDB replica set named `rs0` on port 27017, run:
 
-```powershell
-$env:NODE_ENV = 'development'
-$env:MONGODB_URI = 'mongodb://127.0.0.1:27017/eventflow_demo?replicaSet=rs0'
-$env:CLIENT_URL = 'http://localhost:5173'
-$env:ENABLE_DEMO_MODE = 'true'
-$env:VITE_ENABLE_DEMO_MODE = 'true'
-npm run dev
+```sh
+npm run demo
 ```
 
-Open localhost and choose **Fill Demo Data** on workspace signup, event details, landing or registration form builders, ticket category editing, or public registration. Review the populated form, then use its normal submit button. Filling a builder replaces its current draft after confirmation. SMTP and Cloudinary are disabled for the local demo server.
+Open **http://localhost:5183/login**. The launcher uses the dedicated `eventflow_demo` database, starts its API on loopback port 5100 and generates a fresh recording-account password. Leave the terminal running during the recording. The password autofill is served only by the local development frontend. SMTP and Cloudinary are disabled. If your local replica set uses another port, set `EVENTFLOW_DEMO_MONGO_PORT` to that port. For first-time dependency installation use `npm ci`.
+
+| Time | Recording action |
+| --- | --- |
+| 0:00–0:35 | On Login choose **Use Demo Account**, then **Sign in**. On Dashboard choose **Seed Demo Workspace**. Show the five events and registration totals. Seeding again preserves those records. |
+| 0:35–1:25 | In **My Events** open CodeSprint Hackathon. Show its landing page, registration form and tickets. **Fill Demo Data** loads editable values. Use the normal save buttons. Publish through the Publishing page when ready. |
+| 1:25–2:15 | In TechNova Summit open **Participants**. Choose 10, 20 or 50 and **Generate Demo Participants**. Search, filter and export CSV. Open the public page to show the registration form. For a real registration choose **Fill Demo Data**, review, then **Register for event**. |
+| 2:15–3:25 | In Developer Networking Meetup open **Attendance & certificates**, choose **Prepare Demo Ticket**, then **Download QR image**. Return to attendance and upload the PNG under **Scan QR image**. Upload it again to show duplicate detection. |
+| 3:25–4:35 | Choose **Prepare Certificate Demo** to open the completed workshop. Preview the certificate and issue it to the eligible checked-in guest. Open the participant ticket for the PDF and public verification. Revoke an issued certificate and revisit verification. The workshop also includes absent and cancelled registrations. |
+| 4:35–5:00 | Return to Dashboard. **Reset Demo Workspace** asks for confirmation and removes marked fixtures. If a fixture event contains manually created registrations or tickets, reset stops before deleting anything. Use a separately created event for recording manual registration when you want to reset the fixtures afterward. |
+
+The signup, event, landing page, registration form, ticket and public registration autofills leave submission to the presenter. To run the demo browser suite, use a disposable local replica set and start the app with `npm run demo`. Set `E2E_FRONTEND_URL=http://localhost:5183` and use `npx playwright test --config playwright.demo.config.mjs`. The suite seeds and resets the designated recording account.

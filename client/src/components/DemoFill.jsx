@@ -20,7 +20,8 @@ function FillButton({ enabled, onFill, label = "Fill Demo Data", hasValues }) {
   return <Button variant="secondary" size="sm" type="button" onClick={(event) => {
     const form = event.currentTarget.form;
     const filled = hasValues ?? (!form || Array.from(form.elements).some(input =>
-      ['text','password','email','tel','textarea','number'].includes(input.type) && input.value.trim()));
+      (['checkbox','radio'].includes(input.type) ? input.checked : 
+        ['text','password','email','tel','textarea','number','select-one','date'].includes(input.type) && input.value.trim())));
     if (filled && !window.confirm('Fill this form with demo values? Existing entries may be replaced.')) return;
     onFill(event.currentTarget.form);
     toast('Demo values are ready to review.');

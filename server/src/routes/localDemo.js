@@ -15,6 +15,14 @@ const events = [
   ['TechNova Summit', 21], ['CodeSprint Hackathon', 14], ['AI & ML Bootcamp', 7],
   ['Full-Stack Development Workshop', -2], ['Developer Networking Meetup', 0]
 ];
+const guests = ['Anika Rao', 'Dev Shah', 'Meera Kapoor', 'Arjun Bose', 'Nisha Iyer', 'Ravi Sen', 'Tara Singh', 'Ishaan Das'];
+const themes = [
+  ['Scaling reliable services', 'Distributed systems and practical engineering leadership.'],
+  ['Build for your campus', 'A team hackathon for student developers and designers.'],
+  ['Evaluating real-world models', 'Hands-on machine learning labs and model evaluation.'],
+  ['From API to accessible UI', 'Build, test and ship a full-stack application.'],
+  ['Developer introductions', 'Meet local developers and share current projects.']
+];
 const hour = 3600000;
 const marked = { demoGenerated: true };
 export const demoRouter = express.Router();
@@ -37,18 +45,25 @@ async function seed(organization, session) {
       registrationStartsAt: new Date(start - 45 * 24 * hour), registrationEndsAt: new Date(start + 5 * hour),
       checkInStartsAt: new Date(start), checkInEndsAt: new Date(start + 6 * hour),
       publishingStatus: index === 1 ? 'draft' : 'published', maxCapacity: 150 });
-    event.landingPage = { ...event.landingPage, heading: name };
+    const [topic, description] = themes[index];
+    event.description = description;
+    event.landingPage = structuredClone({ ...event.landingPage, heading: name, description });
+    for (const section of event.landingPage.sections) {
+      if (section.type === 'about') section.content = { body: description };
+      if (section.type === 'schedule') section.content = { items: [{ time: '10:00', title: topic, description }, { time: '11:00', title: 'Community Q&A', description: 'Questions and group discussion.' }] };
+      if (section.type === 'speakers') section.content = { items: [{ name: guests[index], role: 'Guest facilitator', bio: 'Hosts the session on ' + topic.toLowerCase() + '.' }] };
+    }
     await Event.create([event], { session });
     const rows = tickets.map((t, i) => ({ ...t, ...marked, _id: new mongoose.Types.ObjectId(), event: id,
       capacity: 60, registrationCount: Array.from({ length: count }, (_, n) => n % 3).filter(n => n === i).length }));
     await TicketCategory.insertMany(rows, { session });
     const people = participants.slice(0, count).map((p, i) => ({ ...p, ...marked, _id: new mongoose.Types.ObjectId(),
-      event: id, ticketCategory: rows[i % 3]._id, registrationId: 'EF-' + randomUUID(),
+      participantName: guests[i], event: id, ticketCategory: rows[i % 3]._id, registrationId: 'EF-' + randomUUID(),
       checkedInAt: days <= 0 && i < 3 ? new Date(start + i * 60000) : undefined,
       checkedInBy: days <= 0 && i < 3 ? organization : undefined,
       registrationStatus: days < 0 && i === 4 ? 'cancelled' : 'confirmed',
       registeredAt: new Date(Math.min(start, Date.now()) - (i + 1) * hour),
-      responses: { ...p.responses, arrival: new Date(start).toISOString().slice(0,10) } }));
+      responses: { ...p.responses, name: guests[i], arrival: new Date(start).toISOString().slice(0,10) } }));
     if (people.length) await Registration.insertMany(people, { session });
     if (days < 0) {
       for (const row of people.slice(1, 3)) await issueCertificates(event, session, row.registrationId, 'TechNova Studio');

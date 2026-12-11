@@ -145,7 +145,7 @@ function EventForm({ event }) {
 
       <form onSubmit={submit}>
         <fieldset className="event-form" disabled={cancelled || busy}>
-        <DemoFill enabled={capability.data?.demoMode} onFill={() => { setValues(v => ({ ...v, ...demoEvent() })); setErrors({}); }} />
+        <DemoFill enabled={capability.data?.demoMode} hasValues={Boolean(event) || JSON.stringify(values) !== JSON.stringify(initialValues(event, organization))} onFill={() => { setValues(v => ({ ...v, ...demoEvent() })); setErrors({}); }} />
           <div className="settings-grid">
             <div className="form-stack">
               <Card className="settings-card">

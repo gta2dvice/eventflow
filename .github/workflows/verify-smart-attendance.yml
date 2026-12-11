@@ -9,6 +9,9 @@ jobs:
   verify:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    env:
+      E2E_FRONTEND_URL: http://localhost:5183
+      E2E_BACKEND_URL: http://127.0.0.1:5100
     steps:
       - uses: actions/checkout@v4
 
@@ -80,7 +83,7 @@ jobs:
         run: |
           nohup npm run demo > app.log 2>&1 </dev/null &
           for i in $(seq 1 90); do
-            if curl -fsS http://localhost:5000/api/health >/dev/null && curl -fsS -o /dev/null -w '%{http_code}' http://localhost:5173 | grep -qE '200|304'; then
+            if curl -fsS http://127.0.0.1:5100/api/health >/dev/null && curl -fsS -o /dev/null -w '%{http_code}' http://localhost:5183 | grep -qE '200|304'; then
               echo 'App is ready.'
               exit 0
             fi
