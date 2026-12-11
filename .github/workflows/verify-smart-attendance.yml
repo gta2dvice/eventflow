@@ -7,7 +7,7 @@ on:
 
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -37,7 +37,14 @@ jobs:
           TEST_MONGODB_URI: mongodb://127.0.0.1:27017/?replicaSet=rs0
         run: |
           set -o pipefail
-          npm test 2>&1 | tee backend-test.log
+          if npm test 2>&1 | tee backend-test.log; then
+            summary=$(grep -E '^ℹ (tests|suites|pass|fail|cancelled|skipped|todo|duration_ms) ' backend-test.log | tr '\n' '; ' | sed 's/; $//')
+            echo "::notice title=Backend tests::${summary}"
+          else
+            tail_out=$(tail -n 30 backend-test.log | tr '\n' ' ')
+            echo "::error title=Backend tests failed::${tail_out}"
+            exit 1
+          fi
           echo '## Backend tests' >> "$GITHUB_STEP_SUMMARY"
           tail -n 40 backend-test.log >> "$GITHUB_STEP_SUMMARY"
 
@@ -59,28 +66,42 @@ jobs:
       - name: Install Playwright Chromium
         run: |
           set -euo pipefail
-          cli=$(node -e "console.log(require.resolve('playwright/cli.js'))")
-          echo "Playwright CLI: $cli"
-          node "$cli" --version
-          node "$cli" install --with-deps chromium
+          ./node_modules/.bin/playwright --version
+          sudo apt-get update -qq
+          if ! ./node_modules/.bin/playwright install --with-deps chromium > playwright-install.log 2>&1; then
+            cat playwright-install.log
+            tail_out=$(tail -n 25 playwright-install.log | tr '\n' ' ')
+            echo "::error title=Playwright install failed::${tail_out}"
+            exit 1
+          fi
+          tail -n 10 playwright-install.log
 
       - name: Start local app
         run: |
-          npm run dev &
+          nohup npm run dev > app.log 2>&1 </dev/null &
           for i in $(seq 1 90); do
-            if curl -fsS http://127.0.0.1:5000/api/health >/dev/null && curl -fsS -o /dev/null -w '%{http_code}' http://127.0.0.1:5173 | grep -qE '200|304'; then
+            if curl -fsS http://localhost:5000/api/health >/dev/null && curl -fsS -o /dev/null -w '%{http_code}' http://localhost:5173 | grep -qE '200|304'; then
               echo 'App is ready.'
               exit 0
             fi
             sleep 2
           done
-          echo 'Timed out waiting for local app health.'
+          cat app.log
+          tail_out=$(tail -n 25 app.log | tr '\n' ' ')
+          echo "::error title=App startup failed::${tail_out}"
           exit 1
 
       - name: Playwright browser tests
         run: |
           set -o pipefail
-          npm run test:e2e 2>&1 | tee playwright-test.log
+          if npm run test:e2e 2>&1 | tee playwright-test.log; then
+            summary=$(grep -E 'passed|failed|skipped' playwright-test.log | tail -n 5 | tr '\n' '; ' | sed 's/; $//')
+            echo "::notice title=Playwright tests::${summary}"
+          else
+            tail_out=$(tail -n 35 playwright-test.log | tr '\n' ' ')
+            echo "::error title=Playwright tests failed::${tail_out}"
+            exit 1
+          fi
           echo '## Playwright' >> "$GITHUB_STEP_SUMMARY"
           tail -n 50 playwright-test.log >> "$GITHUB_STEP_SUMMARY"
 
@@ -88,10 +109,11 @@ jobs:
         if: always()
         run: |
           echo '::group::npm audit --omit=dev'
-          npm audit --omit=dev || true
+          npm audit --omit=dev
           echo '::endgroup::'
           echo '::group::npm audit'
-          npm audit || true
+          npm audit
           echo '::endgroup::'
           npm audit --omit=dev --json > /tmp/audit-prod.json || true
-          node -e "const fs=require('node:fs'); const a=JSON.parse(fs.readFileSync('/tmp/audit-prod.json','utf8')); const v=a.metadata?.vulnerabilities||{}; console.log('production vulnerability counts', JSON.stringify(v)); fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, '\n## Production audit\n\n'+JSON.stringify(v)+'\n');"
+          npm audit --json > /tmp/audit-all.json || true
+          node -e "const fs=require('node:fs'); const p=JSON.parse(fs.readFileSync('/tmp/audit-prod.json','utf8')).metadata?.vulnerabilities||{}; const a=JSON.parse(fs.readFileSync('/tmp/audit-all.json','utf8')).metadata?.vulnerabilities||{}; console.log('::notice title=Dependency audit::prod=' + JSON.stringify(p) + ' all=' + JSON.stringify(a)); fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, '\n## Dependency audit\n\nprod: '+JSON.stringify(p)+'\nall: '+JSON.stringify(a)+'\n');"

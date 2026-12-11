@@ -53,7 +53,7 @@ export async function settings(req, res) {
 // Write the event in the same transaction so cancellation and window edits serialize with admission.
 async function locked(req, operation) {
   return mongoose.connection.transaction(async session => {
-    const e = await Event.findOneAndUpdate(eventFilter(req), { $inc: { __v: 1 } }, { new: true, session });
+    const e = await Event.findOneAndUpdate(eventFilter(req), { $inc: { __v: 1 } }, { returnDocument: 'after', session });
     if (!e) throw new ApiError(404, 'Event not found.');
     return operation(e, session);
   });
@@ -65,7 +65,7 @@ export async function admit(req, res) {
     const now = new Date();
     checkWindow(e, now);
     const filter = { event: e._id, ...(publicId.test(value) ? { scanKey: value } : { registrationId: value }) };
-    const row = await Registration.findOneAndUpdate({ ...filter, registrationStatus: eligible, checkedInAt: null }, { $set: { checkedInAt: now, checkedInBy: req.organization._id } }, { new: true, session });
+    const row = await Registration.findOneAndUpdate({ ...filter, registrationStatus: eligible, checkedInAt: null }, { $set: { checkedInAt: now, checkedInBy: req.organization._id } }, { returnDocument: 'after', session });
     const participant = row || await Registration.findOne({ ...filter, registrationStatus: eligible }).session(session);
     if (!participant) throw new ApiError(404, 'Ticket is invalid for this event.');
     return { duplicate: !row, name: participant.participantName, checkedInAt: participant.checkedInAt };

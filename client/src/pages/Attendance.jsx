@@ -88,7 +88,7 @@ function Centre({ eventId }) {
       <ul className="record-list">{rows.map(r => <li key={r.registrationId}><div className="form-stack"><strong>{r.name || 'Participant'}</strong>
         <span>{r.registrationId} · {r.category} · {r.checkedInAt ? 'Checked in' : 'Pending'}</span>
         <button disabled={busy} onClick={() => act(async () => { const result = await api.post(path+'/tickets/'+r.registrationId); setTicket(result.path); return 'Ticket link ready.'; })}>Get ticket link</button>
-        {r.checkedInAt && !r.certificateId && <button disabled={busy} onClick={() => issue(r.registrationId)}>Issue certificate</button>}
+        {r.eligible && r.checkedInAt && !r.certificateId && <button disabled={busy} onClick={() => issue(r.registrationId)}>Issue certificate</button>}
         {r.certificateId && <a href={'/verify-certificate/'+r.certificateId}>Verify certificate</a>}
         {r.certificateId && !r.revoked && <button disabled={busy} onClick={() => { const reason = window.prompt('Reason for revocation'); if (reason) act(async () => { await api.post(path+'/certificates/'+r.certificateId+'/revoke',{ reason }); return 'Certificate revoked.'; }); }}>Revoke certificate</button>}
       </div></li>)}</ul></section></>}
