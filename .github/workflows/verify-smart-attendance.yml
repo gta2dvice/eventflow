@@ -2,7 +2,7 @@ name: Verify Smart Attendance
 
 on:
   push:
-    branches: [feature/smart-attendance, feature/professional-ui-ux]
+    branches: [feature/smart-attendance, feature/professional-ui-ux, feature/local-demo-mode]
   workflow_dispatch:
 
 jobs:
@@ -78,7 +78,7 @@ jobs:
 
       - name: Start local app
         run: |
-          nohup npm run dev > app.log 2>&1 </dev/null &
+          nohup npm run demo > app.log 2>&1 </dev/null &
           for i in $(seq 1 90); do
             if curl -fsS http://localhost:5000/api/health >/dev/null && curl -fsS -o /dev/null -w '%{http_code}' http://localhost:5173 | grep -qE '200|304'; then
               echo 'App is ready.'
@@ -104,6 +104,9 @@ jobs:
           fi
           echo '## Playwright' >> "$GITHUB_STEP_SUMMARY"
           tail -n 50 playwright-test.log >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Local demo recording workflow
+        run: npx playwright test --config playwright.demo.config.mjs
 
       - name: Dependency audit
         if: always()

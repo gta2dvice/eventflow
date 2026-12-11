@@ -9,6 +9,7 @@ const sectionSchema = new Schema({
 }, { _id: false });
 
 const eventSchema = new Schema({
+  demoGenerated: { type: Boolean, immutable: true, select: false },
   attendanceEnabled: { type: Boolean, default: false },
   checkInStartsAt: Date,
   checkInEndsAt: Date,

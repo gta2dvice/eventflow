@@ -287,3 +287,18 @@ The redesign gives event operators persistent workspace navigation, event-level 
 The editor layout draws on Webflow's [Navigator](https://help.webflow.com/hc/en-us/articles/33961320786451-Navigator) and [breakpoint preview](https://help.webflow.com/hc/en-us/articles/33961300305811-Breakpoints-overview). Participant search and export apply [Carbon's data-table toolbar conventions](https://v10.carbondesignsystem.com/components/data-table/usage/).
 
 Run `npm run test:e2e` against a disposable local environment. The browser suite covers the original registration flow, builder viewport controls, QR image check-in, certificate issuance and revocation, keyboard navigation, and mobile overflow. The workflow uploads the HTML report with visual evidence from the browser run.
+
+### Local demo form controls
+
+For a local recording, start a MongoDB replica set on loopback, then set these variables in the PowerShell window used to start EventFlow. The dedicated database keeps the recording separate from your usual workspace.
+
+```powershell
+$env:NODE_ENV = 'development'
+$env:MONGODB_URI = 'mongodb://127.0.0.1:27017/eventflow_demo?replicaSet=rs0'
+$env:CLIENT_URL = 'http://localhost:5173'
+$env:ENABLE_DEMO_MODE = 'true'
+$env:VITE_ENABLE_DEMO_MODE = 'true'
+npm run dev
+```
+
+Open localhost and choose **Fill Demo Data** on workspace signup, event details, landing or registration form builders, ticket category editing, or public registration. Review the populated form, then use its normal submit button. Filling a builder replaces its current draft after confirmation. SMTP and Cloudinary are disabled for the local demo server.

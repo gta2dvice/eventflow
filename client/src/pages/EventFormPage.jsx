@@ -1,3 +1,4 @@
+import { DemoFill, demoEvent } from '../components/DemoFill.jsx';
 import { useState } from 'react';
 import { ArrowLeft, CircleX, Save } from 'lucide-react';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -144,6 +145,7 @@ function EventForm({ event }) {
 
       <form onSubmit={submit}>
         <fieldset className="event-form" disabled={cancelled || busy}>
+        <DemoFill enabled={capability.data?.demoMode} onFill={() => { setValues(v => ({ ...v, ...demoEvent() })); setErrors({}); }} />
           <div className="settings-grid">
             <div className="form-stack">
               <Card className="settings-card">

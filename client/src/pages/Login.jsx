@@ -1,3 +1,4 @@
+import { DemoFill } from '../components/DemoFill.jsx';
 import { useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
@@ -38,6 +39,10 @@ export function Login() {
         <p>Sign in to your organization’s EventFlow workspace.</p>
       </div>
       <form className="form-stack" onSubmit={submit}>
+        {import.meta.env.DEV && __LOCAL_RECORDING_PASSWORD__ && <DemoFill label="Use Demo Account" onFill={form => {
+          form.elements.email.value = 'recording@eventflow.example';
+          form.elements.password.value = __LOCAL_RECORDING_PASSWORD__;
+        }} />}
         {error && <Notice error>{error}</Notice>}
         <Field
           label="Organization email"

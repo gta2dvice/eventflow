@@ -126,7 +126,7 @@ export default function TicketDocument({ verify = false }) {
                 {data.cancelled ? (
                   <Badge tone="red">Ticket inactive</Badge>
                 ) : (
-                  qr && <img width="200" height="200" src={qr} alt="Private admission QR code" />
+                  qr && <a href={qr} download="admission-qr.png" aria-label="Download admission QR image"><img width="200" height="200" src={qr} alt="Private admission QR code" /><span>Download QR image</span></a>
                 )}
                 {!data.cancelled && <span className="text-xs muted font-medium">Present at check-in</span>}
               </div>

@@ -1,3 +1,4 @@
+import { DemoFill } from '../components/DemoFill.jsx';
 import { useState } from 'react';
 import {
   ArrowDown,
@@ -227,6 +228,17 @@ function Editor({ initial, path }) {
         </div>
         {!cancelled && (
           <div className="builder-studio-actions">
+            {!busy && <DemoFill hasValues={fields.length > 0} onFill={() => {
+              setFields(registrationFieldTypes.map(type => ({
+                fieldId: crypto.randomUUID(), type, required: true,
+                label: ({ 'short-text': 'Full name', email: 'Email address', phone: 'Phone number',
+                  'long-text': 'What would you like to learn?', number: 'Years of experience', date: 'Arrival date',
+                  dropdown: 'Preferred track', radio: 'Session format', checkbox: 'Topics of interest' })[type],
+                options: ({ dropdown: ['Engineering', 'Design'], radio: ['Talk', 'Workshop'], checkbox: ['Web', 'Cloud'] })[type] ?? [],
+                participantProperty: participantPropertyForType[type]
+              })));
+              setError(null);
+            }} />}
             <Button variant="secondary" size="sm" disabled={fields.length >= limits.fields || busy} onClick={() => addQuestion('short-text')}>
               <Plus size={15} /> Add question
             </Button>

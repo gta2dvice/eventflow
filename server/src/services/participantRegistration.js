@@ -31,7 +31,7 @@ function receipt(registration, ticketName, eventName) {
     confirmationStatus: registration.confirmationStatus };
 }
 
-async function saveRegistration(slug, input, emailEnabled, session) {
+export async function saveRegistration(slug, input, emailEnabled, session, demoGenerated = false) {
   const event = await Event.findOne({ slug, publishingStatus: 'published' })
     .select('name publishingStatus registrationStatus maxCapacity registrationCount registrationStartsAt registrationEndsAt endsAt registrationFields').session(session).lean();
   if (!event) throw new ApiError(404, 'Event not found.');
@@ -80,7 +80,7 @@ async function saveRegistration(slug, input, emailEnabled, session) {
   const [registration] = await Registration.create([{
     event: event._id, ticketCategory: ticket.id, registrationId: `EF-${randomBytes(12).toString('hex').toUpperCase()}`,
     ...newTicket(), requestKey: input.requestKey, requestHash, fieldSnapshot: fields, responses: new Map(Object.entries(answers)),
-    ...participant, confirmationStatus,
+    ...participant, confirmationStatus, ...(demoGenerated && { demoGenerated: true }),
   }], { session });
   return { registration, eventName: event.name, ticketName: ticket.name, created: true };
 }

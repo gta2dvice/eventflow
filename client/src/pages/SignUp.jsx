@@ -1,3 +1,4 @@
+import { DemoFill, demoOrganization } from '../components/DemoFill.jsx';
 import { useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -57,6 +58,7 @@ export function SignUp() {
         <p>Set up your organization’s dedicated event studio.</p>
       </div>
       <form className="form-stack" onSubmit={submit}>
+        <DemoFill enabled={capability.data?.demoMode} onFill={() => { setValues(v => ({ ...v, ...demoOrganization() })); setErrors({}); }} />
         {message && <Notice error>{message}</Notice>}
         <div className="form-grid">
           <ProfileFields values={values} errors={errors} onChange={change} />

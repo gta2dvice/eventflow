@@ -16,6 +16,7 @@ export function createApp(config) {
   const app = express();
   app.locals.clientOrigin = config.clientOrigin;
   const services = {
+    demoMode: config.demoMode,
     sessions: createSessionService(config),
     media: createMediaService(config.cloudinary),
     email: createEmailService({ ...config.smtp, clientOrigin: config.clientOrigin }),

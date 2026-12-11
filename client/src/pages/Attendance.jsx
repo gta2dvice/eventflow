@@ -1,3 +1,4 @@
+import { DemoActions } from '../components/DemoActions.jsx';
 import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
@@ -197,6 +198,7 @@ function Centre({ eventId }) {
         badges={data?.cancelled ? <EventStatuses publishingStatus="cancelled" /> : undefined}
       />
 
+      <DemoActions page="attendance" eventId={eventId} />
       <EventLinks id={eventId} current="attendance" />
 
       {error && <Notice error>{error}</Notice>}
@@ -471,3 +473,4 @@ export default function Attendance() {
   const { eventId } = useParams();
   return <Centre key={eventId} eventId={eventId} />;
 }
+

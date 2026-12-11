@@ -1,3 +1,4 @@
+import { DemoFill } from '../components/DemoFill.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Ticket } from 'lucide-react';
 import { useParams } from 'react-router-dom';
@@ -173,6 +174,22 @@ function RegistrationSection({ fields, tickets, registration, formToken, slug, o
                     </option>
                   ))}
                 </Field>
+                <DemoFill onFill={form => {
+                  const email = 'visitor-' + crypto.randomUUID() + '@example.com';
+                  for (const field of fields) {
+                    const input = form.elements.namedItem(field.fieldId);
+                    if (!input) continue;
+                    if (field.type === 'radio' || field.type === 'checkbox') {
+                      const options = Array.from(form.elements).filter(element => element.name === field.fieldId);
+                      options.forEach((option, index) => { option.checked = index === 0; });
+                    } else {
+                      input.value = ({ email, phone: '+12025550143', number: '2', date: new Date().toISOString().slice(0, 10),
+                        dropdown: field.options?.[0], 'short-text': 'Avery Patel', 'long-text': 'Learn from the developer community.' })[field.type] ?? '';
+                    }
+                  }
+                  setTicketId(tickets.find(ticket => ticket.remaining > 0)?.id ?? '');
+                  setFeedback(null);
+                }} />
                 <RegistrationFields fields={fields} />
               </fieldset>
               {state === 'open' && !feedback?.retryPayload && (

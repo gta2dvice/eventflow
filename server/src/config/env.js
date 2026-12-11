@@ -42,15 +42,21 @@ export function loadConfig(env = process.env) {
     throw new Error('COOKIE_SAME_SITE must be lax or strict, or none with production HTTPS.');
   }
 
+  const demoMode = env.ENABLE_DEMO_MODE === 'true';
+  if (demoMode && (env.NODE_ENV !== 'development' ||
+      !/^mongodb:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/eventflow_demo(?:\?replicaSet=[a-zA-Z0-9_-]+)?$/.test(mongoUri) ||
+      !['localhost','127.0.0.1'].includes(new URL(clientOrigin).hostname))) {
+    throw new Error('Demo Mode requires development, a loopback client and a dedicated local eventflow_demo database.');
+  }
   return {
-    production, clientOrigin, mongoUri, port, trustProxy, sameSite, jwtSecret: env.JWT_SECRET,
+    demoMode, production, clientOrigin, mongoUri, port, trustProxy, sameSite, jwtSecret: env.JWT_SECRET,
     cloudinary: {
-      cloud_name: env.CLOUDINARY_CLOUD_NAME,
+      cloud_name: demoMode ? undefined : env.CLOUDINARY_CLOUD_NAME,
       api_key: env.CLOUDINARY_API_KEY,
       api_secret: env.CLOUDINARY_API_SECRET,
     },
     smtp: {
-      host: env.SMTP_HOST, port: Number(env.SMTP_PORT || 587),
+      host: demoMode ? undefined : env.SMTP_HOST, port: Number(env.SMTP_PORT || 587),
       user: env.SMTP_USER, password: env.SMTP_PASS, from: env.EMAIL_FROM,
     },
   };

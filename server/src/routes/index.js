@@ -30,11 +30,15 @@ export function apiRoutes(services) {
   const eventWrites = limit(80, 'Too many event changes. Try again in 15 minutes.');
   const signedIn = requireOrganization(services.sessions);
 
+  if (services.demoMode) router.use('/demo', signedIn, eventWrites, async (req, res, next) => {
+    try { const { demoRouter } = await import('./localDemo.js'); return demoRouter(req, res, next); }
+    catch (error) { next(error); }
+  });
   router.get('/health', (_req, res) => {
     if (mongoose.connection.readyState !== 1) throw new ApiError(503, 'Database is unavailable.');
     return send(res, { status: 'ok' });
   });
-  router.get('/capabilities', (_req, res) => send(res, { logoUpload: services.media.enabled }));
+  router.get('/capabilities', (_req, res) => send(res, { logoUpload: services.media.enabled, ...(services.demoMode && { demoMode: true }) }));
   router.get('/public/events/:slug', publishingController.publicEvent);
   router.post('/public/events/:slug/registrations', limit(30, 'Too many registration attempts. Try again in 15 minutes.'), participantRegistrationController(services));
   router.post('/auth/signup', limit(10, 'Too many sign-up attempts. Try again in 15 minutes.'), logoUpload, organization.signUp);

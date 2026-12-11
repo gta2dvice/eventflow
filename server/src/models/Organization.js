@@ -2,6 +2,7 @@ import { model, Schema } from 'mongoose';
 import { assetSchema, emailPattern, phonePattern } from './shared.js';
 
 const organizationSchema = new Schema({
+  demoGenerated: { type: Boolean, immutable: true, select: false },
   name: { type: String, required: true, trim: true, minlength: 2, maxlength: 120 },
   email: { type: String, required: true, lowercase: true, trim: true, maxlength: 254, match: emailPattern, unique: true },
   phone: { type: String, required: true, trim: true, match: phonePattern },

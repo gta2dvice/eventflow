@@ -30,7 +30,7 @@ async function start() {
   const { app, services } = createApp(config);
   if (!services.media.enabled) console.warn('Cloudinary is not configured. Logo uploads are unavailable.');
   if (!services.email.enabled) console.warn('SMTP is not configured. Confirmation email delivery is unavailable.');
-  const server = app.listen(config.port, () => console.log(`EventFlow API listening on port ${config.port}`));
+  const server = app.listen(config.port, ...(config.demoMode ? ['127.0.0.1'] : []), () => console.log(`EventFlow API listening on port ${config.port}`));
   server.on('error', async (error) => {
     console.error('API could not listen:', error.code ?? error.name);
     await mongoose.disconnect();

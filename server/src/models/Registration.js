@@ -2,6 +2,7 @@ import { model, Schema } from 'mongoose';
 import { emailPattern, fieldIdPattern, fieldSchema, phonePattern, uniqueFieldIds } from './shared.js';
 
 const registrationSchema = new Schema({
+  demoGenerated: { type: Boolean, immutable: true, select: false },
   ticketToken: { type: String, select: false },
   scanKey: { type: String, select: false },
   registrationStatus: { type: String, enum: ['confirmed','cancelled','revoked'], default: 'confirmed' },

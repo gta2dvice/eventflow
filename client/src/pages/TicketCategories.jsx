@@ -1,3 +1,4 @@
+import { DemoFill } from '../components/DemoFill.jsx';
 import { useState } from 'react';
 import { ArrowLeft, Pencil, Plus, Ticket, Trash2 } from 'lucide-react';
 import { useParams } from 'react-router-dom';
@@ -36,6 +37,13 @@ function TicketEditor({ ticket, tickets, busy, onSave, onClose, error }) {
       <form className="form-stack" onSubmit={submit}>
         {(localError || error?.message) && <Notice error>{localError || error.message}</Notice>}
         <fieldset className="form-stack" disabled={busy}>
+          <DemoFill onFill={() => {
+            const name = ['General', 'Student', 'VIP'].find(candidate =>
+              !tickets.some(other => other.id !== ticket.id && ticketNames.compare(other.name, candidate) === 0)
+            ) ?? 'Guest ' + crypto.randomUUID().slice(0, 8);
+            setValues({ name, description: name + ' admission', capacity: Math.max(50, min) });
+            setLocalError('');
+          }} />
           <Field
             label="Name"
             required

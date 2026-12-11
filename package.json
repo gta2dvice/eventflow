@@ -5,6 +5,7 @@
   "workspaces": ["client", "server"],
   "engines": { "node": "22.x" },
   "scripts": {
+    "demo": "node server/scripts/local-demo.js",
     "dev": "concurrently -k -n API,WEB \"npm run dev:server\" \"npm run dev:client\"",
     "dev:server": "npm run dev -w server",
     "dev:client": "npm run dev -w client",

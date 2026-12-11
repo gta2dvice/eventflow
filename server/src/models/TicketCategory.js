@@ -2,6 +2,7 @@ import { model, Schema } from 'mongoose';
 import { capacity, counter } from './shared.js';
 
 const ticketCategorySchema = new Schema({
+  demoGenerated: { type: Boolean, immutable: true, select: false },
   event: { type: Schema.Types.ObjectId, ref: 'Event', required: true, immutable: true },
   name: { type: String, required: true, trim: true, maxlength: 120 },
   description: { type: String, trim: true, maxlength: 1000 },

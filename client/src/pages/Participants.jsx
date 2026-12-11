@@ -1,3 +1,4 @@
+import { DemoActions } from '../components/DemoActions.jsx';
 import { useState } from 'react';
 import { ArrowLeft, Download, Search, UsersRound } from 'lucide-react';
 import { useParams, useSearchParams } from 'react-router-dom';
@@ -173,6 +174,7 @@ function EventParticipants({ eventId }) {
         subtitle={data?.event.name}
       />
 
+      <DemoActions page="participants" eventId={eventId} refresh={retry} />
       <EventLinks id={eventId} current="participants" />
 
       <div className="form-stack">

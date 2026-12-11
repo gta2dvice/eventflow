@@ -1,3 +1,4 @@
+import { DemoFill } from '../components/DemoFill.jsx';
 import { useEffect, useState } from 'react';
 import {
   ArrowLeft,
@@ -230,6 +231,14 @@ function Editor({ initial }) {
         )}
 
         <form id="landing-page-form" className="builder-form" onSubmit={submit} hidden={previewOnly}>
+            {!busy && event.publishingStatus !== 'cancelled' && <DemoFill enabled={capability.data?.demoMode} onFill={() => {
+              setDraft(current => ({ ...current, heading: event.name, description: 'Join developers and designers for hands-on workshops and community talks.',
+                highlights: ['Hands-on workshops', 'Community talks'], sections: [
+                  { ...newLandingSection('about', crypto.randomUUID()), content: { body: 'Meet local builders, share your work and explore new ideas together.' } },
+                  { ...newLandingSection('schedule', crypto.randomUUID()), content: { items: [{ time: '10:00', title: 'Opening keynote', description: 'Meet the community.' }] } },
+                  { ...newLandingSection('venue', crypto.randomUUID()), content: { name: event.venue || 'Main auditorium', address: event.venue || 'New Delhi' } }
+                ] }));
+            }} />}
           {error && (
             <Notice error>
               {error.message}

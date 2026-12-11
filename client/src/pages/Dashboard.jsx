@@ -1,3 +1,4 @@
+import { DemoActions } from '../components/DemoActions.jsx';
 import {
   ArrowRight,
   CalendarCheck,
@@ -131,7 +132,8 @@ export function Dashboard() {
         actions={<Button to="/events/new"><Plus size={17} /> Create event</Button>}
       />
 
-      {loading && <Skeleton />}
+      <DemoActions page="dashboard" refresh={retry} />
+        {loading && <Skeleton />}
       {error && (
         <div className="dashboard-error">
           <Notice error>{error}</Notice>

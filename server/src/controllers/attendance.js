@@ -115,20 +115,22 @@ export async function issue(req,res) {
   const id = req.body.registrationId;
   if (id === undefined && req.body.all !== true) invalid('Select a participant or explicitly request bulk issuance.');
   if (id !== undefined && (typeof id !== 'string' || !registrationId.test(id))) invalid('Invalid registration ID.');
-  const count = await locked(req, async (e,session) => {
+  const count = await locked(req, (e, session) => issueCertificates(e, session, id, req.organization.name));
+  return send(res,{ issued: count });
+}
+
+export async function issueCertificates(e, session, id, organizer) {
     certificateGate(e,new Date());
     const query = { event: e._id, registrationStatus: eligible, checkedInAt: { $type: 'date' }, ...(id && { registrationId: id }) };
     if (id && !await Registration.exists(query).session(session)) throw new ApiError(409,'An attended registration is required.');
     let issued = 0;
     for await (const row of Registration.find({ ...query, 'certificate.id': { $exists: false } }).session(session).cursor()) {
-      const certificate = { id: token(), name: row.participantName || 'Participant', organizer: req.organization.name,
+      const certificate = { id: token(), name: row.participantName || 'Participant', organizer,
         eventName: e.name, color: e.landingPage?.theme?.primaryColor || '#4338ca', eventDate: e.endsAt, issuedAt: new Date(), title: config(e).certificateTitle };
       await Registration.updateOne({ _id: row._id, event: e._id }, { $set: { certificate } }, { session });
       issued++;
     }
     return issued;
-  });
-  return send(res,{ issued: count });
 }
 export async function preview(req, res) {
   const event = await ownedEvent(req);
@@ -143,10 +145,13 @@ export async function revoke(req,res) {
   const e = await ownedEvent(req);
   const reason = req.body?.reason;
   if (typeof reason !== 'string' || !reason.trim() || reason.length > 240) invalid('Provide a reason of up to 240 characters.');
-  const result = await Registration.updateOne({ event: e._id, 'certificate.id': req.params.id, 'certificate.revokedAt': null },
-    { $set: { 'certificate.revokedAt': new Date(), 'certificate.reason': reason.trim() } });
-  if (!result.matchedCount) throw new ApiError(404,'Active certificate not found.');
+  await revokeCertificate(e, req.params.id, reason);
   return send(res,{ revoked: true });
+}
+export async function revokeCertificate(e, id, reason, session) {
+  const result = await Registration.updateOne({ event: e._id, 'certificate.id': id, 'certificate.revokedAt': null },
+    { $set: { 'certificate.revokedAt': new Date(), 'certificate.reason': reason.trim() } }, { session });
+  if (!result.matchedCount) throw new ApiError(404,'Active certificate not found.');
 }
 export async function verify(req,res) {
   const id = req.params.id;
