@@ -75,7 +75,7 @@ export function eventController({ media }) {
       const event = await Event.findOneAndUpdate({ ...filter, publishingStatus: { $ne: 'cancelled' } }, {
         $set: { publishingStatus: 'cancelled', registrationStatus: 'closed' },
         $inc: { __v: 1 },
-      }, { returnDocument: 'after' });
+      }, { new: true });
       if (event) return send(res, eventView(event));
       return send(res, eventView(await ownedEvent(req)));
     },

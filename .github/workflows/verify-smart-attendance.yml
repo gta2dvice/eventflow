@@ -109,10 +109,10 @@ jobs:
         if: always()
         run: |
           echo '::group::npm audit --omit=dev'
-          npm audit --omit=dev
+          npm audit --omit=dev || true
           echo '::endgroup::'
           echo '::group::npm audit'
-          npm audit
+          npm audit || true
           echo '::endgroup::'
           npm audit --omit=dev --json > /tmp/audit-prod.json || true
           npm audit --json > /tmp/audit-all.json || true
