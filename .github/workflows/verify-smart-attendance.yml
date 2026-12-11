@@ -35,7 +35,11 @@ jobs:
       - name: Backend unit and integration tests
         env:
           TEST_MONGODB_URI: mongodb://127.0.0.1:27017/?replicaSet=rs0
-        run: npm test
+        run: |
+          set -o pipefail
+          npm test 2>&1 | tee backend-test.log
+          echo '## Backend tests' >> "$GITHUB_STEP_SUMMARY"
+          tail -n 40 backend-test.log >> "$GITHUB_STEP_SUMMARY"
 
       - name: Write disposable app environment
         run: |
@@ -53,7 +57,12 @@ jobs:
           printf 'VITE_API_URL=/api\n' > client/.env
 
       - name: Install Playwright Chromium
-        run: npx playwright install --with-deps chromium
+        run: |
+          set -euo pipefail
+          cli=$(node -e "console.log(require.resolve('playwright/cli.js'))")
+          echo "Playwright CLI: $cli"
+          node "$cli" --version
+          node "$cli" install --with-deps chromium
 
       - name: Start local app
         run: |
@@ -69,9 +78,14 @@ jobs:
           exit 1
 
       - name: Playwright browser tests
-        run: npm run test:e2e
+        run: |
+          set -o pipefail
+          npm run test:e2e 2>&1 | tee playwright-test.log
+          echo '## Playwright' >> "$GITHUB_STEP_SUMMARY"
+          tail -n 50 playwright-test.log >> "$GITHUB_STEP_SUMMARY"
 
       - name: Dependency audit
+        if: always()
         run: |
           echo '::group::npm audit --omit=dev'
           npm audit --omit=dev || true
@@ -80,4 +94,4 @@ jobs:
           npm audit || true
           echo '::endgroup::'
           npm audit --omit=dev --json > /tmp/audit-prod.json || true
-          node -e "const a=require('/tmp/audit-prod.json'); const v=a.metadata?.vulnerabilities||{}; console.log('production vulnerability counts', JSON.stringify(v));"
+          node -e "const fs=require('node:fs'); const a=JSON.parse(fs.readFileSync('/tmp/audit-prod.json','utf8')); const v=a.metadata?.vulnerabilities||{}; console.log('production vulnerability counts', JSON.stringify(v)); fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, '\n## Production audit\n\n'+JSON.stringify(v)+'\n');"
