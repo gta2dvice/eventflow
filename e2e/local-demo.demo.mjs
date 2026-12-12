@@ -18,7 +18,7 @@ test('local recording account seeds, registers, scans and resets its workspace',
     expect((await seeded).status()).toBe(200);
   }
   const { events } = await api('events');
-  expect(events).toHaveLength(5);
+  expect(events.filter(event => event.slug.startsWith('recording-') && event.name !== 'Recording reset test event')).toHaveLength(5);
   const meetup = events.find(e => e.name === 'Developer Networking Meetup');
   const path = '/events/' + meetup.id;
   await page.goto(path + '/participants');
@@ -34,6 +34,8 @@ test('local recording account seeds, registers, scans and resets its workspace',
     const admitted = page.waitForResponse(r => r.url().endsWith('/attendance/check-in'));
     await page.getByLabel('Scan QR image').setInputFiles(filename);
     expect((await (await admitted).json()).data.duplicate).toBe(duplicate);
+    await expect(page.getByText(duplicate ? /^Already checked in/ : /^Checked in .+/, { exact: false }).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Check in participant' })).toBeEnabled();
   }
   await page.getByRole('button', { name: 'Prepare Certificate Demo' }).click();
   const workshop = events.find(e => e.name === 'Full-Stack Development Workshop');
@@ -44,11 +46,43 @@ test('local recording account seeds, registers, scans and resets its workspace',
   expect(valid).toBeTruthy();
   expect(revoked).toBeTruthy();
   expect((await api('public/certificates/' + valid.certificateId)).valid).toBe(true);
+  expect((await api('public/certificates/' + revoked.certificateId)).valid).toBe(false);
+  const eligible = centre.people.find(p => p.eligible && p.checkedInAt && !p.certificateId);
+  const absent = centre.people.find(p => p.eligible && !p.checkedInAt);
+  expect(eligible).toBeTruthy();
+  expect(absent).toBeTruthy();
+  const post = (path, data) => page.request.post('/api/' + path, {
+    headers: { Origin: new URL(page.url()).origin, 'X-EventFlow-Request': '1' }, data
+  });
+  const centrePath = 'events/' + workshop.id + '/attendance';
+  const preview = await page.request.get('/api/' + centrePath + '/certificate-preview.pdf');
+  expect(preview.headers()['content-type']).toContain('application/pdf');
+  expect((await post(centrePath + '/certificates', { registrationId: absent.registrationId })).status()).toBe(409);
+  await page.locator('.attendance-register-item').filter({ hasText: eligible.registrationId }).getByRole('button', { name: 'Issue certificate', exact: true }).click();
+  await expect.poll(async () => (await api(centrePath)).people.find(p => p.registrationId === eligible.registrationId)?.certificateId).toBeTruthy();
+  const issued = (await api(centrePath)).people.find(p => p.registrationId === eligible.registrationId);
+  const ticket = await post(centrePath + '/tickets/' + eligible.registrationId, {});
+  expect(ticket.ok()).toBe(true);
+  const ticketPath = (await ticket.json()).data.path;
+  const pdf = await page.request.get('/api/public' + ticketPath.replace('/ticket/', '/tickets/') + '/certificate.pdf');
+  expect(pdf.headers()['content-type']).toContain('application/pdf');
+  expect((await api('public/certificates/' + issued.certificateId)).valid).toBe(true);
+  expect((await post(centrePath + '/certificates/' + issued.certificateId + '/revoke', { reason: 'Recording example' })).status()).toBe(200);
+  expect((await api('public/certificates/' + issued.certificateId)).valid).toBe(false);
+  expect((await post('demo/reset', { confirm: false })).status()).toBe(400);
+  await page.goto('/events/new');
+  await page.getByRole('button', { name: 'Fill Demo Data' }).click();
+  await page.getByLabel('Event name').fill('Recording reset test event');
+  const created = page.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith('/api/events'));
+  await page.getByRole('button', { name: 'Save draft' }).click();
+  expect((await created).status()).toBe(201);
   await page.goto('/dashboard');
   const reset = page.waitForResponse(r => r.url().endsWith('/demo/reset'));
   await page.getByRole('button', { name: 'Reset Demo Workspace' }).click();
   expect((await reset).status()).toBe(200);
-  expect((await api('events')).total).toBe(0);
+  const remaining = (await api('events')).events;
+  expect(remaining.length).toBeGreaterThan(0);
+  expect(remaining.every(event => event.name === 'Recording reset test event')).toBe(true);
 });
 test('six autofills save through the normal organizer and visitor workflows', async ({ page }) => {
   page.on('dialog', dialog => dialog.accept());

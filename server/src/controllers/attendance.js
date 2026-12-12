@@ -120,17 +120,17 @@ export async function issue(req,res) {
 }
 
 export async function issueCertificates(e, session, id, organizer) {
-    certificateGate(e,new Date());
-    const query = { event: e._id, registrationStatus: eligible, checkedInAt: { $type: 'date' }, ...(id && { registrationId: id }) };
-    if (id && !await Registration.exists(query).session(session)) throw new ApiError(409,'An attended registration is required.');
-    let issued = 0;
-    for await (const row of Registration.find({ ...query, 'certificate.id': { $exists: false } }).session(session).cursor()) {
-      const certificate = { id: token(), name: row.participantName || 'Participant', organizer,
-        eventName: e.name, color: e.landingPage?.theme?.primaryColor || '#4338ca', eventDate: e.endsAt, issuedAt: new Date(), title: config(e).certificateTitle };
-      await Registration.updateOne({ _id: row._id, event: e._id }, { $set: { certificate } }, { session });
-      issued++;
-    }
-    return issued;
+  certificateGate(e,new Date());
+  const query = { event: e._id, registrationStatus: eligible, checkedInAt: { $type: 'date' }, ...(id && { registrationId: id }) };
+  if (id && !await Registration.exists(query).session(session)) throw new ApiError(409,'An attended registration is required.');
+  let issued = 0;
+  for await (const row of Registration.find({ ...query, 'certificate.id': { $exists: false } }).session(session).cursor()) {
+    const certificate = { id: token(), name: row.participantName || 'Participant', organizer,
+      eventName: e.name, color: e.landingPage?.theme?.primaryColor || '#4338ca', eventDate: e.endsAt, issuedAt: new Date(), title: config(e).certificateTitle };
+    await Registration.updateOne({ _id: row._id, event: e._id }, { $set: { certificate } }, { session });
+    issued++;
+  }
+  return issued;
 }
 export async function preview(req, res) {
   const event = await ownedEvent(req);

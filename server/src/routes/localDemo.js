@@ -6,6 +6,7 @@ import { Event } from '../models/Event.js';
 import { TicketCategory } from '../models/TicketCategory.js';
 import { Registration } from '../models/Registration.js';
 import { Organization } from '../models/Organization.js';
+import { capacityView, loadInventory, registrationState } from '../services/eventCapacity.js';
 import { registrationFormToken } from '../services/eventPublishing.js';
 import { saveRegistration } from '../services/participantRegistration.js';
 import { checkWindow, issueCertificates, revokeCertificate } from '../controllers/attendance.js';
@@ -32,7 +33,13 @@ demoRouter.use(async (req, res, next) => {
   })) throw new ApiError(403, 'Use the designated local demo account.');
   next();
 });
+async function lockWorkspace(organization, session) {
+  const result = await Organization.updateOne({ _id: organization, ...marked }, { $inc: { __v: 1 } }, { session });
+  if (result.matchedCount !== 1) throw new ApiError(403, 'Use the designated local demo account.');
+}
+
 async function seed(organization, session) {
+  await lockWorkspace(organization, session);
   for (const [index, [name, days]] of events.entries()) {
     const slug = 'recording-' + name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
     if (await Event.exists({ slug, organization, ...marked }).session(session)) continue;
@@ -80,6 +87,7 @@ demoRouter.post('/reset', async (req, res) => {
   if (req.body?.confirm !== true) throw new ApiError(400, 'Confirm the reset.');
   await mongoose.connection.transaction(async session => {
     const owned = { organization: req.organization._id, ...marked };
+    await lockWorkspace(req.organization._id, session);
     const ids = await Event.find(owned).distinct('_id').session(session);
     const scope = { event: { $in: ids } };
     for (const model of [Registration, TicketCategory]) {
@@ -91,41 +99,55 @@ demoRouter.post('/reset', async (req, res) => {
   });
   return send(res, { message: 'Generated workspace records cleared.' });
 });
+async function generateParticipants(event, organization, requested, session) {
+  const current = await Event.findOne({ _id: event._id, organization, ...marked }).session(session);
+  if (!current) throw new ApiError(404, 'Choose a seeded demo event.');
+  const inventory = (await loadInventory([current], session)).get(current.id);
+  const capacity = capacityView(current, inventory);
+  const state = registrationState(current, capacity);
+  if (state === 'sold-out') return 0;
+  if (state !== 'open') throw new ApiError(409, 'Open registration for this event before generating participants.');
+  const limit = Math.min(requested, capacity.remaining);
+  let count = 0;
+  for (let i = 0; i < limit; i++) {
+    const ticket = capacity.tickets.find(ticket => ticket.available > 0);
+    const responses = Object.fromEntries(current.registrationFields.map(f => [f.fieldId, ({
+      number: '2', phone: '+12025550142', email: randomUUID() + '@example.com', date: new Date().toISOString().slice(0,10),
+      checkbox: f.options.slice(0,1), radio: f.options[0], dropdown: f.options[0], 'long-text': 'Learn from other developers.'
+    })[f.type] ?? ('Demo Visitor ' + randomUUID().slice(0,6))]));
+    await saveRegistration(current.slug, { ticketId: String(ticket.id), formToken: registrationFormToken(current.registrationFields),
+      requestKey: randomUUID(), responses }, false, session, true);
+    ticket.available--;
+    count++;
+  }
+  return count;
+}
+
 demoRouter.post('/events/:id/:action', async (req, res) => {
   if (!mongoose.isObjectIdOrHexString(req.params.id)) throw new ApiError(404, 'Unknown event.');
   if (req.params.action === 'certificates') {
     const scope = { organization: req.organization._id, ...marked };
     if (!await Event.exists({ _id: req.params.id, ...scope })) throw new ApiError(404, 'Choose a seeded demo event.');
-    await mongoose.connection.transaction(session => seed(req.organization._id, session));
-    const workshop = await Event.findOne({ slug: 'recording-full-stack-development-workshop', ...scope });
+    const workshop = await mongoose.connection.transaction(async session => {
+      await seed(req.organization._id, session);
+      return Event.findOne({ slug: 'recording-full-stack-development-workshop', ...scope }).session(session);
+    });
     return send(res, { path: '/events/' + workshop.id + '/attendance' });
   }
   const event = await Event.findOne({ _id: req.params.id, organization: req.organization._id, ...marked });
   if (!event) throw new ApiError(404, 'Choose a seeded demo event.');
   if (req.params.action === 'ticket') {
     checkWindow(event, new Date());
-    const person = await Registration.findOne({ event: event._id, ...marked, registrationStatus: 'confirmed', checkedInAt: null }).select('+ticketToken');
-    if (!person) throw new ApiError(409, 'Generate additional participants first.');
+    const filter = { event: event._id, ...marked, registrationStatus: 'confirmed', checkedInAt: null };
+    let person = await Registration.findOne(filter).select('+ticketToken');
+    if (!person) {
+      await mongoose.connection.transaction(session => generateParticipants(event, req.organization._id, 1, session));
+      person = await Registration.findOne(filter).select('+ticketToken');
+    }
+    if (!person) throw new ApiError(409, 'No unchecked demo tickets are available and the event is at capacity.');
     return send(res, { path: '/ticket/' + person.ticketToken });
   }
   if (req.params.action !== 'participants' || ![10,20,50].includes(req.body?.count)) throw new ApiError(400, 'Choose 10, 20 or 50 participants.');
-  const created = await mongoose.connection.transaction(async session => {
-    const tickets = await TicketCategory.find({ event: event._id, active: true }).session(session);
-    let count = 0;
-    for (let i = 0; i < req.body.count; i++) {
-      const ticket = tickets.find(t => t.capacity > t.registrationCount);
-      if (!ticket) break;
-      const responses = Object.fromEntries(event.registrationFields.map(f => [f.fieldId, ({
-        number: '2', phone: '+12025550142', email: randomUUID() + '@example.com', date: new Date().toISOString().slice(0,10),
-        checkbox: f.options.slice(0,1), radio: f.options[0], dropdown: f.options[0], 'long-text': 'Learn from other developers.'
-      })[f.type] ?? ('Demo Visitor ' + randomUUID().slice(0,6))]));
-      await saveRegistration(event.slug, { ticketId: String(ticket._id), formToken: registrationFormToken(event.registrationFields),
-        requestKey: randomUUID(), responses }, false, session, true);
-      ticket.registrationCount++;
-      count++;
-      if (event.registrationCount + count >= event.maxCapacity) break;
-    }
-    return count;
-  });
+  const created = await mongoose.connection.transaction(session => generateParticipants(event, req.organization._id, req.body.count, session));
   return send(res, { message: 'Generated ' + created + ' participants.' });
 });

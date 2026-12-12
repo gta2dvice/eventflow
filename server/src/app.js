@@ -14,6 +14,7 @@ import { ApiError } from './utils/http.js';
 
 export function createApp(config) {
   const app = express();
+  app.locals.demoMode = config.demoMode;
   app.locals.clientOrigin = config.clientOrigin;
   const services = {
     demoMode: config.demoMode,

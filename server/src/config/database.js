@@ -8,8 +8,8 @@ import { Session } from '../models/Session.js';
 export const databaseConnectionOptions = Object.freeze({ serverSelectionTimeoutMS: 8000 });
 export const databaseModels = Object.freeze([Organization, Event, TicketCategory, Registration, Session]);
 
-export async function connectDatabase(uri) {
-  await mongoose.connect(uri, databaseConnectionOptions);
+export async function connectDatabase(uri, options) {
+  await mongoose.connect(uri, { ...databaseConnectionOptions, ...options });
   try {
     await Promise.all(databaseModels.map((model) => model.init()));
   } catch (cause) {

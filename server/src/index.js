@@ -15,7 +15,7 @@ async function start() {
   }
 
   try {
-    await connectDatabase(config.mongoUri);
+    await connectDatabase(config.mongoUri, config.demoMode ? { directConnection: true } : undefined);
   } catch (error) {
     console.error('MongoDB startup failed. Check MONGODB_URI, database permissions and Atlas network access.');
     if (!process.env.NODE_ENV || process.env.NODE_ENV === 'development') {

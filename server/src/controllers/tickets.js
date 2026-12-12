@@ -1,4 +1,5 @@
-import { isObjectIdOrHexString } from 'mongoose';
+import mongoose, { isObjectIdOrHexString } from 'mongoose';
+import { Event } from '../models/Event.js';
 import { TicketCategory } from '../models/TicketCategory.js';
 import { capacityView, loadInventory, registrationState } from '../services/eventCapacity.js';
 import { assertEditable, ownedEvent } from '../utils/eventOwnership.js';
@@ -46,7 +47,20 @@ export const ticketsController = {
     const event = await ownedEvent(req);
     assertEditable(event);
     const input = validate(ticketInput, req.body);
-    await withUniqueName(() => TicketCategory.create({ ...input, event: event._id }));
+    const data = { ...input, event: event._id };
+    if (req.app?.locals.demoMode) {
+      // Lock the same event document that demo reset deletes before adding a dependent record.
+      await withUniqueName(() => mongoose.connection.transaction(async session => {
+        const locked = await Event.findOneAndUpdate(
+          { _id: event._id, organization: req.organization._id }, { $inc: { __v: 1 } }, { session }
+        );
+        if (!locked) throw new ApiError(404, 'Event not found.');
+        assertEditable(locked);
+        await TicketCategory.create([data], { session });
+      }));
+    } else {
+      await withUniqueName(() => TicketCategory.create(data));
+    }
     return send(res, await inventoryView(event), 201);
   },
 

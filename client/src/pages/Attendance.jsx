@@ -473,4 +473,3 @@ export default function Attendance() {
   const { eventId } = useParams();
   return <Centre key={eventId} eventId={eventId} />;
 }
-
